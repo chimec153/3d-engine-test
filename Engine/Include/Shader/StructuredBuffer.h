@@ -26,6 +26,13 @@ namespace Engine
         void ResetSRV(int iSlot);
         void ResetUAV(int iSlot);
         void WriteData(void* pData, int iCount);
+        // Did the buffer actually come up? The constructor cannot report
+        // failure, and GetCount() is no help: m_iCount is filled from the
+        // initialiser list before CreateBuffer runs, so it returns the
+        // requested count even when the buffer and the view were never
+        // created. A caller that skips this check binds a null SRV and gets
+        // a silently empty draw.
+        bool IsValid() const { return m_pSRV != nullptr; }
         int GetCount()  const;
         void ReadBuffer(void* pData, int iOffset, int iSize);
         void WriteData(const void* pData, int iOffset, int iSize);

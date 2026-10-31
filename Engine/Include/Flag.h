@@ -167,6 +167,34 @@ namespace Engine
 		END
 	};
 
+	// Which frame phases an object actually uses. Layer skips an object in
+	// the phases it does not claim, the way Unreal lets an actor opt out of
+	// ticking.
+	//
+	// The default is every phase, so nothing changes until a creator says
+	// otherwise. That matters because the cost is not the call itself: the
+	// base implementations walk the object's whole component list, and in a
+	// debug build that walk (checked iterators) is most of the phase. On a
+	// 128x128 map the props - water strips, grass tiles, terrain chunks -
+	// are ~2,000 of ~2,400 objects and carry nothing but a Transform and a
+	// MeshRenderer, so Input / Update / FixedUpdate / Collision were walked
+	// for them to reach empty overrides.
+	enum TICK_PHASE : unsigned
+	{
+		TICK_INPUT       = 1u << 0,
+		TICK_UPDATE      = 1u << 1,
+		TICK_FIXEDUPDATE = 1u << 2,
+		TICK_COLLISION   = 1u << 3,
+		TICK_POSTUPDATE  = 1u << 4,
+		TICK_PREDRAW     = 1u << 5,
+
+		TICK_ALL         = 0x3Fu,
+		// A prop somebody else moves: its Transform still needs to rebuild
+		// matrices (POSTUPDATE) and its renderer still needs to register
+		// (PREDRAW), but it has no logic of its own.
+		TICK_VISUAL_ONLY = TICK_POSTUPDATE | TICK_PREDRAW,
+	};
+
 	enum class CAMERA_TYPE
 	{
 		NORMAL,

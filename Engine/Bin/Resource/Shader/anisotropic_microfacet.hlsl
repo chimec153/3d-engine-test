@@ -654,12 +654,20 @@ float4 PS_Multi(VSMultiOut input)   :   SV_TARGET
     // so this is a no-op until an emissive decal writes value4 (see PS_DECAL_RING).
     emissive += decal4.xyz; // composite decal emissive (e.g. glowing ring)
 
+    // 디퍼드 라이팅은 라이트마다 풀스크린 가산 패스를 돈다. 그래서 라이트와
+    // 무관한 항(전역 앰비언트 fill / 환경 반사 / emissive / Unlit albedo)을
+    // 그냥 더하면 라이트가 N 개일 때 화면 전체가 N 배로 밝아진다 — 집에 불이
+    // 켜지면 밤이 대낮이 되던 원인. RenderManager 가 첫 라이트 패스에만
+    // ambientColor.w = 1 을 실어 보내므로, 그 항들을 여기에 곱해 한 번만 낸다.
+    float fLightIndependent = g_vLightAmbientColor.w;
+    emissive *= fLightIndependent;
+
     float3 worldPixelPos = mul(float4(viewPos, 1.f), g_matInvView).xyz;
     float3 worldCamPos   = mul(float4(0.f, 0.f, 0.f, 1.f), g_matInvView).xyz;
 
     if (shadingId == SHADING_MODEL_UNLIT)
     {
-        float3 unlitOut = albedo + emissive;
+        float3 unlitOut = albedo * fLightIndependent + emissive;
         unlitOut = ApplyFog(unlitOut, worldCamPos.y, worldPixelPos - worldCamPos);
         return float4(unlitOut, 1.f);
     }
@@ -675,7 +683,7 @@ float4 PS_Multi(VSMultiOut input)   :   SV_TARGET
         float fRim = 1.0 - saturate(dot(normal, view));
         fRim = smoothstep(0.55, 0.85, fRim);
         float3 toonLit = albedo * C.rgb * ndlToon * fShadowAttr
-                       + fRim * vSpecColor;
+                       + fRim * vSpecColor * fLightIndependent;
         toonLit += emissive;
         toonLit = ApplyFog(toonLit, worldCamPos.y, worldPixelPos - worldCamPos);
         return float4(toonLit, 1.f);
@@ -708,14 +716,15 @@ float4 PS_Multi(VSMultiOut input)   :   SV_TARGET
     // 직사광이 안 닿는 픽셀이 순흑이 되지 않도록 앰비언트를 더한다. 라이트 선택과
     // 무관한 전역값 g_vAmbient(rgb=색, a=세기)를 RenderManager가 b12로 업로드하고
     // 에디터 RenderManager 창에서 조절. 금속은 디퓨즈가 없어 (1-metallic)로 차단
-    // (대신 아래 ambSpec로 반사). 주의: 라이트별 가산 패스라 도미넌트 라이트 1개
-    // 가정(emissive와 동일) — 라이트가 많으면 세기를 낮춰 보정.
-    float3 ambientDiffuse = g_vAmbient.rgb * g_vAmbient.a * albedo * (1.0 - metallic);
+    // (대신 아래 ambSpec로 반사). 라이트가 몇 개든 fLightIndependent 가 첫 패스
+    // 에서만 1 이므로, 이 fill 은 프레임당 정확히 한 번만 더해진다.
+    float3 ambientDiffuse = g_vAmbient.rgb * g_vAmbient.a * albedo * (1.0 - metallic)
+                          * fLightIndependent;
 
     // 환경 반사(스페큘러 IBL): 금속은 albedo로 틴트된 F0로 env를 반사, roughness가
     // 높을수록 약화. 유전체(F0~0.04)는 미미.
     float3 Famb = GetF(NDotV, F0);
-    float3 ambSpec = min(envColor.xyz * Famb * (1.0 - roughness), 8.0);
+    float3 ambSpec = min(envColor.xyz * Famb * (1.0 - roughness), 8.0) * fLightIndependent;
 
     // emissive는 그림자/라이팅 영향 없이 가산, fog는 마지막에 적용.
     float3 lit = direct + ambientDiffuse + ambSpec + emissive;

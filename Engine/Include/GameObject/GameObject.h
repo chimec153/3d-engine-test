@@ -25,6 +25,11 @@ namespace Engine
 	private:
 		std::list<std::shared_ptr<Component>> m_Components;
 
+		// Phases this object takes part in (TICK_PHASE bits). Everything by
+		// default; a creator narrows it for objects that only exist to be
+		// drawn (see TICK_VISUAL_ONLY).
+		unsigned m_uTickPhases = TICK_ALL;
+
 		// Optional entity-level scene graph (parent/child entities).
 		// Spatial parent/child is on Transform; this is for organizational
 		// hierarchy (e.g., enemies-folder > Goblin1, Goblin2 ...).
@@ -56,6 +61,12 @@ namespace Engine
 		// Add a pre-constructed Component (used when component is created
 		// elsewhere or shared across owners — rare).
 		void AddComponent(const std::shared_ptr<Component>& pComp);
+
+		// Which phases this object wants (TICK_PHASE bits). Call it after the
+		// components are in place — it replaces the mask rather than adding
+		// to it, and nothing re-checks later.
+		void SetTickPhases(unsigned uPhases) { m_uTickPhases = uPhases; }
+		bool NeedsPhase(unsigned uPhase) const { return (m_uTickPhases & uPhase) != 0; }
 
 		// Find the first Component matching type T. Linear search; expected
 		// to be called sparingly (typically cached at Init time).

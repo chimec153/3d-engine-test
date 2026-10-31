@@ -250,9 +250,17 @@ namespace Engine
 		RenderManager::GetInst()->AddLight(std::static_pointer_cast<LightComponent>(std::enable_shared_from_this<CRef>::shared_from_this()));
 	}
 
-	void LightComponent::Bind()
+	void LightComponent::Bind(bool bFirstLightPass)
 	{
-		pPointCBuffer->UpdateBuffer(tPointLight);
+		// Deferred lighting is one additive fullscreen pass per light, and the
+		// light-independent terms (global ambient fill, env spec, emissive) sit
+		// in that same pass. Flag the first pass so PS_Multi adds them once
+		// instead of once per light — otherwise every extra light brightens
+		// the whole screen by another full ambient fill.
+		POINTLIGHT tPass = tPointLight;
+		tPass.ambientColor.w = bFirstLightPass ? 1.f : 0.f;
+
+		pPointCBuffer->UpdateBuffer(tPass);
 		pPointCBuffer->Bind();
 		// Phase B.7 — Component has no Bind to delegate to. The CB upload
 		// + bind is the entire job for the deferred lighting pass.

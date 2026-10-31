@@ -1,4 +1,6 @@
 #include "Texture.h"
+#include "../Core/Logger.h"
+#include "../Core/Noise.h"
 #include "../Core/PathManager.h"
 #include "../Core/Window.h"
 #include "BindableManager.h"
@@ -186,7 +188,7 @@ namespace Engine
 			char narrow[MAX_PATH] = {};
 			WideCharToMultiByte(CP_ACP, 0, strFullPath, -1, narrow, MAX_PATH, nullptr, nullptr);
 			sprintf_s(buf, "[Texture] FAILED to load: '%s'\n", narrow);
-			::OutputDebugStringA(buf);
+			LOG_ERROR("TEXTURE", "%s", buf);
 			return false;
 		}
 
@@ -300,6 +302,8 @@ namespace Engine
 
 		if (FAILED(Graphics::GetInst()->GetDevice()->CreateTexture2D(&tTextureDesc, pData, &m_pTexture)))
 		{
+			DWORD iError = GetLastError();
+			OutputDebugStringA(std::to_string(iError).c_str());
 			assert(false);
 			return false;
 		}
@@ -444,6 +448,25 @@ namespace Engine
 		return true;
 	}
 
+	bool Texture::UpdatePixels(const void* pSrc, unsigned int uRowPitch)
+	{
+		if (!m_pTexture || !pSrc)
+		{
+			return false;
+		}
+
+		ID3D11DeviceContext* pContext = Graphics::GetInst()->GetDeviceContext();
+
+		if (!pContext)
+		{
+			return false;
+		}
+
+		pContext->UpdateSubresource(m_pTexture.Get(), 0, nullptr, pSrc, uRowPitch, 0);
+
+		return true;
+	}
+
 	void Texture::SetUAV(int iSlot)
 	{
 		Graphics::GetInst()->GetDeviceContext()->CSSetUnorderedAccessViews(iSlot, 1, m_pUAV.GetAddressof(), nullptr);
@@ -535,38 +558,12 @@ namespace Engine
 	// file-local helpers must not collide across the merged translation unit.
 	namespace texture_proc_detail
 	{
-		inline uint32_t Hash(uint32_t x)
-		{
-			x ^= x >> 16; x *= 0x7feb352dU;
-			x ^= x >> 15; x *= 0x846ca68bU;
-			x ^= x >> 16;
-			return x;
-		}
-		inline float Rand01(int ix, int iy, int seed)
-		{
-			uint32_t h = Hash((uint32_t)ix * 374761393u + (uint32_t)iy * 668265263u + (uint32_t)seed * 362437u);
-			return (h & 0xFFFFFFu) / (float)0xFFFFFFu;
-		}
-		inline float Smooth(float t) { return t * t * (3.f - 2.f * t); }
-		inline float ValueNoise(float x, float y, int seed)
-		{
-			int x0 = (int)floorf(x), y0 = (int)floorf(y);
-			float fx = Smooth(x - (float)x0), fy = Smooth(y - (float)y0);
-			float v00 = Rand01(x0, y0, seed),     v10 = Rand01(x0 + 1, y0, seed);
-			float v01 = Rand01(x0, y0 + 1, seed), v11 = Rand01(x0 + 1, y0 + 1, seed);
-			float a = v00 + (v10 - v00) * fx;
-			float b = v01 + (v11 - v01) * fx;
-			return a + (b - a) * fy;
-		}
+		// The noise itself lives in Core/Noise.h. The game grows its terrain
+		// from the same function, and two "almost the same" value noises are
+		// worse than one shared one.
 		inline float Fbm(float x, float y, int seed)
 		{
-			float sum = 0.f, amp = 0.5f, freq = 1.f;
-			for (int o = 0; o < 4; ++o)
-			{
-				sum += amp * ValueNoise(x * freq, y * freq, seed + o * 101);
-				freq *= 2.f; amp *= 0.5f;
-			}
-			return sum; // ~[0,1)
+			return Noise::Fbm(x, y, (unsigned int)seed);
 		}
 		inline uint32_t PackRGBA(float r, float g, float b, float a)
 		{

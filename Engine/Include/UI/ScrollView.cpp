@@ -208,20 +208,24 @@ namespace Engine
 
         if (m_bDirty) RebuildContent();
 
-        if (m_fScrollMax > 0.f)
+        if (auto* pInput = CInput::GetInst())
         {
-            if (auto* pInput = CInput::GetInst())
-            {
-                const bool  bH = (m_eAxis == Axis::Horizontal);
-                const float mx = static_cast<float>(pInput->GetMouseX());
-                const float my = static_cast<float>(pInput->GetMouseY());
+            const bool  bH = (m_eAxis == Axis::Horizontal);
+            const float mx = static_cast<float>(pInput->GetMouseX());
+            const float my = static_cast<float>(pInput->GetMouseY());
 
-                // Wheel over the viewport: up steps back toward the start
-                // (offset -> 0), down reveals more content (-> -scrollMax).
-                const bool bOverVp = mx >= m_fViewport[0] && mx <= m_fViewport[0] + m_fViewport[2]
-                                  && my >= m_fViewport[1] && my <= m_fViewport[1] + m_fViewport[3];
-                const int dz = pInput->GetMouseDeltaZ();
-                if (bOverVp && dz != 0)
+            // The wheel over the viewport is ours even when the content fits.
+            // Consuming it hides it from later readers this frame (camera
+            // zoom), so the same spot never zooms or not by list length.
+            const bool bOverVp = mx >= m_fViewport[0] && mx <= m_fViewport[0] + m_fViewport[2]
+                              && my >= m_fViewport[1] && my <= m_fViewport[1] + m_fViewport[3];
+            const int dz = bOverVp ? pInput->ConsumeMouseDeltaZ() : 0;
+
+            if (m_fScrollMax > 0.f)
+            {
+                // Wheel: up steps back toward the start (offset -> 0), down
+                // reveals more content (-> -scrollMax).
+                if (dz != 0)
                     ScrollBy(dz > 0 ? m_fStepEff : -m_fStepEff);
 
                 // Drag the thumb. Grab on a left-down over the (last drawn)

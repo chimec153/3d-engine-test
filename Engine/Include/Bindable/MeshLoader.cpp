@@ -7,6 +7,7 @@
 // MeshRendererComponent). Drawable is no longer involved in mesh
 // ingestion — this TU is what unblocks deleting Drawable entirely.
 #include "MeshLoader.h"
+#include "../Core/Logger.h"
 #include "Bindable.h"
 #include "Mesh.h"
 #include "Material.h"
@@ -1297,7 +1298,7 @@ namespace Engine
                         sprintf_s(dbg,
                             "[war.fbx] mesh[%d] raw=\"%s\" stripped=\"%s\" -> group=\"%s\"\n",
                             i, loader.GetMeshName(i).c_str(), lower.c_str(), group);
-                        ::OutputDebugStringA(dbg);
+                        LOG_TRACE("MESH", "%s", dbg);
                     }
 
                     auto LoadFallback = [&](const char* suffix, int slot)
@@ -1321,7 +1322,7 @@ namespace Engine
                         sprintf_s(dbg,
                             "[war.fbx]   slot=%d suffix=%s file=%s -> %s\n",
                             slot, suffix, relPath, pTex ? "OK" : "FAIL");
-                        ::OutputDebugStringA(dbg);
+                        LOG_TRACE("MESH", "%s", dbg);
 
                         if (pTex)
                         {

@@ -77,7 +77,10 @@ namespace Engine
         // no Bind interface). RenderManager::RenderLight invokes these
         // directly when iterating m_LightList — they update + bind the
         // light's POINTLIGHT cbuffer for the deferred shading pass.
-        void Bind();
+        // bFirstLightPass rides along in ambientColor.w: the deferred PS adds
+        // the light-independent terms (global ambient fill, env spec,
+        // emissive) only when it is set, so N lights don't add them N times.
+        void Bind(bool bFirstLightPass);
         void PostBind();
 
     public:

@@ -1,4 +1,5 @@
 #include "PathManager.h"
+#include "Logger.h"
 #include "MountPointRegistry.h"
 #include <io.h>
 
@@ -15,7 +16,7 @@ namespace Engine
             wchar_t buf[1024];
             swprintf_s(buf, L"[PathManager] Asset not found: %s  (input: %s)\n",
                        fullPath, original ? original : L"");
-            OutputDebugStringW(buf);
+            LOG_WARN("PATH", "%ls", buf);
         }
     }
     static void WarnIfMissingA(const char* fullPath, const char* original)
@@ -25,7 +26,7 @@ namespace Engine
             char buf[1024];
             sprintf_s(buf, "[PathManager] Asset not found: %s  (input: %s)\n",
                       fullPath, original ? original : "");
-            OutputDebugStringA(buf);
+            LOG_WARN("PATH", "%s", buf);
         }
     }
 #endif
@@ -115,7 +116,7 @@ namespace Engine
         return iter->second;
     }
 
-    void CPathManager::Resolve(const TCHAR* pFilePath, const std::string& strPathKey, TCHAR out[MAX_PATH]) const
+    void CPathManager::Resolve(const TCHAR* pFilePath, const std::string& strPathKey, TCHAR out[MAX_PATH], bool bWarnIfMissing) const
     {
         out[0] = 0;
         if (MountPointRegistry::IsVirtual(std::wstring(pFilePath)))
@@ -130,7 +131,12 @@ namespace Engine
             wcscat_s(out, MAX_PATH, pFilePath);
         }
 #ifdef _DEBUG
-        WarnIfMissingW(out, pFilePath);
+        if (bWarnIfMissing)
+        {
+            WarnIfMissingW(out, pFilePath);
+        }
+#else
+        (void)bWarnIfMissing;
 #endif
     }
 

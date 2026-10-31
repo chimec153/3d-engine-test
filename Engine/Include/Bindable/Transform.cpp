@@ -1,11 +1,13 @@
 #include "Transform.h"
 #include "../Core/Graphics.h"
+#include <cstring>
 #include "../Core/Window.h"
 #include "BindableManager.h"
 #include "ConstantBuffer.h"
 #include "PointLight.h"
 #include "../Shader/StructuredBuffer.h"
 #include "Camera.h"
+#include "../Render/RenderManager.h"
 #include "Transform.h"
 
 namespace Engine
@@ -30,6 +32,9 @@ namespace Engine
 		, m_bUpdatePosition(true)
 		, m_bUpdateScale(true)
 		, m_bInheritParentRotation(true)
+		, m_bUpdateWorld(true)
+		, m_bCameraVPValid(false)
+		, m_bLightVPValid(false)
 		, m_eCameraType(CAMERA_TYPE::NORMAL)
 	{
 		m_tBuffer.matJoint = Matrix::matIdentity;
@@ -56,6 +61,9 @@ namespace Engine
 		, m_bUpdatePosition(true)
 		, m_bUpdateScale(true)
 		, m_bInheritParentRotation(buffer.m_bInheritParentRotation)
+		, m_bUpdateWorld(true)
+		, m_bCameraVPValid(false)
+		, m_bLightVPValid(false)
 		, m_eCameraType(buffer.m_eCameraType)
 	{
 		m_tBuffer.matJoint = Matrix::matIdentity;
@@ -117,6 +125,10 @@ namespace Engine
 
 	void Transform::PostUpdate(float fDeltaTime)
 	{
+		// Whether anything this transform owns changed since the last
+		// frame. Captured before the blocks below clear the flags.
+		const bool bWorldDirty = m_bUpdateRotation || m_bUpdatePosition || m_bUpdateWorld;
+
 		if (m_bUpdateRotation)
 		{
 			m_bUpdateRotation = false;
@@ -139,19 +151,29 @@ namespace Engine
 			m_matRotationTranslation = m_matRotation * Matrix::TranslateFromVector(m_vPosition);
 		}
 
-		m_matTransform = Matrix::Scaling(m_vScale) * m_matRotationTranslation * m_tBuffer.matJoint;
-
-		m_tBuffer.matWorld = m_matTransform;
-
-		m_tBuffer.matWorld.Transpose();
-
-		std::shared_ptr<Camera> pCamera = Graphics::GetInst()->GetCamera(m_eCameraType);
-
-		if (pCamera)
+		if (bWorldDirty)
 		{
-			UpdateCameraRelateMatrix(pCamera);
+			m_bUpdateWorld = false;
+			// 월드가 바뀌었으니 카메라 상대 행렬도 다시 채워야 한다.
+			// 실제 계산은 그릴 때 한다 (EnsureCameraMatrices).
+			m_bCameraMatDirty = true;
+
+			RenderManager::GetInst()->NoteTransformRebuild();
+
+			m_matTransform = Matrix::Scaling(m_vScale) * m_matRotationTranslation * m_tBuffer.matJoint;
+
+			m_tBuffer.matWorld = m_matTransform;
+
+			m_tBuffer.matWorld.Transpose();
 		}
-		else if (m_eCameraType == CAMERA_TYPE::UI)
+
+		// 카메라 상대 행렬은 여기서 채우지 않는다 — 그리는 쪽이 부른다
+		// (EnsureCameraMatrices).
+		//
+		// UI 만 여기 남는다. UI 카메라는 없으므로(GetCamera 가 비어 있다)
+		// 그릴 때 채울 것이 없고, 아래가 창 크기에서 직접 클립 행렬을 만든다.
+		if (m_eCameraType == CAMERA_TYPE::UI
+			&& !Graphics::GetInst()->GetCamera(m_eCameraType))
 		{
 			// UI-flagged Transform: callers (UIControl / Button / Text)
 			// supply pixel-space coordinates — Transform position is the
@@ -174,14 +196,39 @@ namespace Engine
 				const float pxY = m_vPosition.y;
 				const float pxW = m_vScale.x;
 				const float pxH = m_vScale.y;
-				const float Sx = pxW / fSW * 2.f;
-				const float Sy = pxH / fSH * 2.f;
-				const float Tx = pxX / fSW * 2.f - 1.f;
-				const float Ty = 1.f - (pxY + pxH) / fSH * 2.f;
+				// Z rotation, about the rect's own centre, in *pixel*
+				// space — rotating in NDC would shear the quad by the
+				// aspect ratio. Needed by UI/Line, which is a thin quad
+				// turned to the angle between its two endpoints; every
+				// other UI widget leaves m_vRotation.z at 0 and this
+				// reduces exactly to the old Scale x Translate.
+				const float fRot = m_vRotation.z;
+				const float fC   = cosf(fRot);
+				const float fS   = sinf(fRot);
 
-				Matrix matClip =
-					Matrix::Scaling(Vector3(Sx, Sy, 1.f))
-					* Matrix::TranslateFromVector(Vector3(Tx, Ty, 0.f));
+				const float cx = pxX + pxW * 0.5f;
+				const float cy = pxY + pxH * 0.5f;
+
+				// UIQuad feeds (x, y) = (u, v) with (0,1) = top-left, so
+				// the local offset from the centre is
+				//     ( (x-0.5)*pxW , (0.5-y)*pxH )   [y grows downward]
+				// Rotate that, add the centre, then map pixels to NDC.
+				const float A = pxW * fC / fSW * 2.f;
+				const float B = pxH * fS / fSW * 2.f;
+				const float C = (cx - 0.5f * pxW * fC - 0.5f * pxH * fS) / fSW * 2.f - 1.f;
+
+				const float D = -pxW * fS / fSH * 2.f;
+				const float E =  pxH * fC / fSH * 2.f;
+				const float F = 1.f - (cy - 0.5f * pxW * fS + 0.5f * pxH * fC) / fSH * 2.f;
+
+				// Row-vector convention, same as the Scaling * Translate
+				// it replaces: out.x = x*_11 + y*_21 + _41.
+				Matrix matClip;
+				matClip.ff[0][0] = A;  matClip.ff[0][1] = D;
+				matClip.ff[1][0] = B;  matClip.ff[1][1] = E;
+				matClip.ff[2][2] = 1.f;
+				matClip.ff[3][0] = C;  matClip.ff[3][1] = F;  matClip.ff[3][3] = 1.f;
+
 				matClip.Transpose();
 				m_tBuffer.matWorldViewProject = matClip;
 			}
@@ -198,14 +245,56 @@ namespace Engine
 
 		if (pLight)
 		{
-			m_tBuffer.matLightWVP = m_matTransform * pLight->GetViewProject();
+			const Matrix& matLightVP = pLight->GetViewProject();
 
-			m_tBuffer.matLightWVP.Transpose();
+			if (bWorldDirty || !m_bLightVPValid
+				|| ::memcmp(&matLightVP, &m_matLastLightVP, sizeof(Matrix)) != 0)
+			{
+				m_matLastLightVP = matLightVP;
+				m_bLightVPValid  = true;
+
+				m_tBuffer.matLightWVP = m_matTransform * matLightVP;
+
+				m_tBuffer.matLightWVP.Transpose();
+			}
 		}
+	}
+
+	void Transform::EnsureCameraMatrices()
+	{
+		const std::shared_ptr<Camera>& pCamera =
+			Graphics::GetInst()->GetCamera(m_eCameraType);
+
+		if (!pCamera)
+		{
+			return;
+		}
+
+		// 오브젝트도 카메라도 그대로면 지난 값이 여전히 맞다.
+		const Matrix& matCameraVP = pCamera->GetViewProject();
+
+		if (!m_bCameraMatDirty && m_bCameraVPValid
+			&& ::memcmp(&matCameraVP, &m_matLastCameraVP, sizeof(Matrix)) == 0)
+		{
+			return;
+		}
+
+		m_matLastCameraVP = matCameraVP;
+		m_bCameraVPValid  = true;
+		m_bCameraMatDirty = false;
+
+		RenderManager::GetInst()->NoteCameraMatrixFill();
+
+		UpdateCameraRelateMatrix(pCamera);
 	}
 
 	void Transform::Bind()
 	{
+		// 상수버퍼로 올리기 전에 채운다. 데칼 · 파티클 · UI · 디버그 선까지
+		// 버퍼를 읽는 모든 경로가 이 함수를 지나므로, 여기 한 줄이면 오래된
+		// 행렬이 새어 나갈 자리가 없다.
+		EnsureCameraMatrices();
+
 		if (m_pJointSequenceBuffer)
 		{
 			m_pJointSequenceBuffer->SetSRV(32);
@@ -355,6 +444,7 @@ namespace Engine
 	void Transform::UpdateScale()
 	{
 		m_bUpdateScale = true;
+		m_bUpdateWorld = true;
 
 		m_vScale = m_vRelativeScale;
 
@@ -760,6 +850,8 @@ namespace Engine
 
 		m_vScale = scale;
 
+		m_bUpdateWorld = true;
+
 		UpdateRelativeScale();
 	}
 
@@ -772,6 +864,8 @@ namespace Engine
 		m_vScale.x = x;
 		m_vScale.y = y;
 		m_vScale.z = z;
+
+		m_bUpdateWorld = true;
 
 		UpdateRelativeScale();
 	}
@@ -852,12 +946,16 @@ namespace Engine
 	{
 		m_tBuffer.matJoint = matParent;
 
+		m_bUpdateWorld = true;
+
 		//m_tBuffer.iJointSocket = iJointIndex;
 		//m_pJointSequenceBuffer = pBuffer;
 	}
 	void Transform::SetRotationTranslationMatrix(const Matrix& mat)
 	{
 		m_matRotationTranslation = mat;
+
+		m_bUpdateWorld = true;
 	}
 	void Transform::UpdateCameraRelateMatrix(std::shared_ptr<Camera> pCamera)
 	{

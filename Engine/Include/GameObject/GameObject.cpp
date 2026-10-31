@@ -109,7 +109,20 @@ namespace Engine
 		template <typename ListT, typename Fn>
 		void ForEachActiveGameObjectComp(ListT& list, Fn fn)
 		{
-			for (auto iter = list.begin(); iter != list.end();)
+			// end() is hoisted on purpose. A checked iterator (debug builds
+			// default to _ITERATOR_DEBUG_LEVEL 2) registers itself in the
+			// container's iterator list under a global lock when it is
+			// constructed and unregisters when it dies, so calling end()
+			// once per element made iterator bookkeeping 64% of this
+			// traversal in the profiler — six phases x every object x every
+			// component, per frame.
+			//
+			// Safe for std::list: end() is a stable sentinel, so erase() and
+			// push_back() during the walk leave it valid (and appended
+			// elements are still visited, exactly as before).
+			const auto iterEnd = list.end();
+
+			for (auto iter = list.begin(); iter != iterEnd;)
 			{
 				if (!(*iter)->IsActive())
 				{

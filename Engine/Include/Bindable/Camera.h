@@ -36,6 +36,11 @@ namespace Engine
         float m_fRatio;
         float m_fAngle;
         float m_fNear;
+        // World height the orthographic volume spans. Zero or less means
+        // "follow the back-buffer height", which makes one world unit equal
+        // one pixel. The width always comes from this height times m_fRatio,
+        // so a change in aspect widens the view instead of squashing it.
+        float m_fOrthoSize;
         CAMERA_TYPE m_eCameraType;
 
         // Trauma-based screen shake. AddTrauma accumulates a [0,1] kick;
@@ -59,6 +64,27 @@ namespace Engine
         void AddTrauma(float fAmount);
         const Matrix& GetInvView() const noexcept;
         void SetProjectType(PROJECT_TYPE eType);
+
+        // Vertical world height the orthographic projection spans. Pass
+        // zero or less to go back to the default of following the
+        // back-buffer height (one world unit per pixel). Rebuilds the
+        // projection right away when the camera is already orthographic.
+        //
+        // The volume is (-halfW, +halfW, +halfH, -halfH), so the origin is
+        // the centre of the screen. halfW = halfH * m_fRatio, which means a
+        // wider window shows more to the left and right and leaves the
+        // vertical field of view alone.
+        void SetOrthoSize(float fWorldHeight);
+        // The value actually in effect. Returns the current back-buffer
+        // height while the size is on automatic (zero).
+        float GetOrthoSize() const noexcept;
+
+        // Re-derives the projection from the back-buffer size: the aspect
+        // ratio for PERSPECTIVE, and for ORTHOGONAL the aspect plus (when
+        // SetOrthoSize was never called) the back-buffer height itself.
+        // Both are read once at construction, so a resolution change has to
+        // say so. Graphics::Resize calls this for every camera it holds.
+        void OnScreenResize();
         float GetAngle() const noexcept;
         float GetRatio() const noexcept;
         float GetNear() const noexcept;

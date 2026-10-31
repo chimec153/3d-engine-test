@@ -1,4 +1,5 @@
 #include "MountPointRegistry.h"
+#include "Logger.h"
 #include <unordered_map>
 #include <Windows.h>
 
@@ -48,7 +49,7 @@ namespace Engine
         {
 #ifdef _DEBUG
             std::string msg = "[MountPointRegistry] Malformed virtual path: \"" + virtualPath + "\"\n";
-            OutputDebugStringA(msg.c_str());
+            LOG_WARN("MOUNT", "%s", msg.c_str());
 #endif
             return {};
         }
@@ -58,7 +59,7 @@ namespace Engine
         {
 #ifdef _DEBUG
             std::string msg = "[MountPointRegistry] Mount \"" + mount + "\" not registered (requested: \"" + virtualPath + "\")\n";
-            OutputDebugStringA(msg.c_str());
+            LOG_WARN("MOUNT", "%s", msg.c_str());
 #endif
             return {};
         }

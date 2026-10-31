@@ -57,6 +57,16 @@ float4 PS_UITint(VSMultiOut input) : SV_TARGET
     return float4(g_vUITint.rgb, g_vUITint.a * fGlyphA);
 }
 
+// 텍스처 없는 단색. 이 프로젝트에 있는 텍스처가 dirt.bmp 와 noise_01.png
+// 둘뿐이라, 이것이 없으면 패널도 선도 노드 상자도 그릴 수 없다.
+//
+// 선분은 별도 프리미티브가 아니라 이것을 회전시킨 얇은 쿼드다 — VS_UI 가
+// 이미 g_matTransform 으로 쿼드를 만들고 있으므로 회전이 공짜다. (ADR 0007)
+float4 PS_UISolid(VSMultiOut input) : SV_TARGET
+{
+    return g_vUITint;
+}
+
 // ---- Instanced glyph path -----------------------------------------------
 // Per-instance data lives in a StructuredBuffer at register t1. The VS
 // reads the entry indexed by SV_InstanceID, builds a unit quad off

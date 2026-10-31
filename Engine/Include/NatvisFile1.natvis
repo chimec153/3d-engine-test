@@ -7,5 +7,12 @@
 			<Item Name="strName">strName</Item>
 		</Expand>
 	</Type>
+	<!-- 최소 컴포넌트 시각화 -->
+	<Type Name="Engine::Component">
+		<Expand>
+			<Item Name="m_strTag">m_strTag</Item>
+		</Expand>
+	</Type>
+
 
 </AutoVisualizer>

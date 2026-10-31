@@ -1,4 +1,5 @@
 #include "FbxLoader.h"
+#include "../Core/Logger.h"
 #include "../Core/PathManager.h"
 #include "../Vector4.h"
 #include "MeshUtils.h"
@@ -635,7 +636,7 @@ namespace Engine
 								pTexture->GetName(),
 								pFileTexture->GetFileName() ? pFileTexture->GetFileName() : "(null)",
 								pFileTexture->GetRelativeFileName() ? pFileTexture->GetRelativeFileName() : "(null)");
-							::OutputDebugStringA(buf);
+							LOG_TRACE("FBX", "%s", buf);
 						}
 
 						mesh.m_vecTextureInfo.push_back(TEXTUREINFO{ static_cast<fbxsdk::FbxLayerElement::EType>(j + fbxsdk::FbxLayerElement::sTypeTextureStartIndex), pTexture->GetName() , pFileTexture->GetFileName() });

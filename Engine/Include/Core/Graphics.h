@@ -75,8 +75,15 @@ namespace Engine
 		std::shared_ptr<class LightComponent> pLight;
 		BindCache m_bindCache;
 
+		// Back-buffer RTV + depth buffer/DSV + viewport, shared by Init and
+		// Resize so the two can't drift apart.
+		bool CreateBackBufferViews(int iWidth, int iHeight);
+
 	public:
 		bool Init(HWND hWnd, int iWidth, int iHeight);
+		// Resolution change. Window::SetDisplayMode owns the order: this
+		// first, then RenderManager::Resize, then the resize callbacks.
+		bool Resize(int iWidth, int iHeight);
 		void EndScene();
 		void Clear(float r, float g, float b);
 		void SetRenderTarget();

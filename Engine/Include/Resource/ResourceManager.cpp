@@ -1,4 +1,5 @@
 #include "ResourceManager.h"
+#include "../Core/Logger.h"
 #include "../Animation/Skeleton.h"
 #include "../Bindable/FbxLoader.h"
 #include "../Core/Window.h"
@@ -16,6 +17,11 @@ namespace Engine
 
 	ResourceManager::ResourceManager()	:
 		m_pSoundSystem(nullptr)
+		, m_bListenerOverride(false)
+		, m_vListenerPos(0.f, 0.f, 0.f)
+		, m_vListenerVel(0.f, 0.f, 0.f)
+		, m_vListenerForward(0.f, 0.f, 1.f)
+		, m_vListenerUp(0.f, 1.f, 0.f)
 	{
 	}
 
@@ -260,19 +266,19 @@ namespace Engine
 
 	void ResourceManager::DumpRegisteredTags() const
 	{
-		::OutputDebugStringA("[ResourceManager] Skeletons:\n");
+		LOG_INFO("RESOURCE", "skeletons:");
 		for (const auto& [tag, _] : m_mapSkeleton)
 		{
 			char buf[256];
 			sprintf_s(buf, "  '%s'\n", tag.c_str());
-			::OutputDebugStringA(buf);
+			LOG_INFO("RESOURCE", "%s", buf);
 		}
-		::OutputDebugStringA("[ResourceManager] Sequences:\n");
+		LOG_INFO("RESOURCE", "sequences:");
 		for (const auto& [tag, _] : m_mapSequence)
 		{
 			char buf[256];
 			sprintf_s(buf, "  '%s'\n", tag.c_str());
-			::OutputDebugStringA(buf);
+			LOG_INFO("RESOURCE", "%s", buf);
 		}
 	}
 
@@ -341,6 +347,25 @@ namespace Engine
 
 		pSound->Play();
 	}
+	void ResourceManager::Play_Sound_At(const std::string& strSound, const Vector3& vPos, const Vector3& vVel)
+	{
+		std::shared_ptr<Sound> pSound = FindSound(strSound);
+
+		if (!pSound)
+		{
+			return;
+		}
+
+		pSound->PlayAt(vPos, vVel);
+	}
+	void ResourceManager::SetListenerOverride(const Vector3& vPos, const Vector3& vVel, const Vector3& vForward, const Vector3& vUp)
+	{
+		m_bListenerOverride = true;
+		m_vListenerPos = vPos;
+		m_vListenerVel = vVel;
+		m_vListenerForward = vForward;
+		m_vListenerUp = vUp;
+	}
 	void ResourceManager::Stop_Sound(const std::string& strSound)
 	{
 		std::shared_ptr<Sound> pSound = FindSound(strSound);
@@ -375,6 +400,18 @@ namespace Engine
 	}
 	void ResourceManager::Update(float fDeltaTime)
 	{
+		if (m_bListenerOverride)
+		{
+			FMOD_VECTOR vPos = { m_vListenerPos.x, m_vListenerPos.y, m_vListenerPos.z };
+			FMOD_VECTOR vVel = { m_vListenerVel.x, m_vListenerVel.y, m_vListenerVel.z };
+			FMOD_VECTOR vFwd = { m_vListenerForward.x, m_vListenerForward.y, m_vListenerForward.z };
+			FMOD_VECTOR vUp  = { m_vListenerUp.x, m_vListenerUp.y, m_vListenerUp.z };
+
+			m_pSoundSystem->set3DListenerAttributes(0, &vPos, &vVel, &vFwd, &vUp);
+			m_pSoundSystem->update();
+			return;
+		}
+
 		std::shared_ptr<Camera> pCamera = Graphics::GetInst()->GetCamera();
 
 		if (pCamera)

@@ -1,4 +1,7 @@
 #include "MeshRendererComponent.h"
+#include "../Bindable/BindableManager.h"
+#include "../Bindable/InputLayout.h"
+#include "../Bindable/Topology.h"
 #include "../Bindable/Mesh.h"
 #include "../Bindable/VertexShader.h"
 #include "../Bindable/PixelShader.h"
@@ -48,6 +51,20 @@ namespace Engine
 	}
 	const std::shared_ptr<Material>& MeshRendererComponent::GetMaterial() const { return m_pMaterial; }
 
+	void MeshRendererComponent::SetStandardPipeline(const std::string& strPixelShaderTag)
+	{
+		SetVertexShader(StaticFindBindable<VertexShader>(STANDARD_VS));
+		SetPixelShader(StaticFindBindable<PixelShader>(strPixelShaderTag));
+		AddBindable(StaticFindBindable<InputLayout>(STANDARD_INPUT_LAYOUT));
+		AddBindable(StaticFindBindable<Topology>(STANDARD_TOPOLOGY));
+	}
+
+	void MeshRendererComponent::SetMaterialWithOverride(const std::shared_ptr<Material>& p)
+	{
+		SetMaterial(p);
+		SetOverrideMaterial(0, 0, p);
+	}
+
 	void MeshRendererComponent::SetOverrideMaterial(int iContainerIdx, int iSubIdx, const std::shared_ptr<Material>& p)
 	{
 		if (iContainerIdx < 0 || iSubIdx < 0) return;
@@ -74,6 +91,35 @@ namespace Engine
 		if (auto p = GetOverrideMaterial(iContainerIdx, iSubIdx)) return p;
 		if (m_pMaterial) return m_pMaterial;
 		if (m_pMesh) return m_pMesh->GetMaterial(iContainerIdx, iSubIdx);
+		return nullptr;
+	}
+
+	const Material* MeshRendererComponent::EffectiveMaterialRaw(
+		int iContainerIdx, int iSubIdx, std::shared_ptr<Material>& pKeepAlive) const
+	{
+		if (iContainerIdx >= 0 && iSubIdx >= 0
+			&& static_cast<int>(m_OverrideMaterials.size()) > iContainerIdx)
+		{
+			const std::vector<std::shared_ptr<Material>>& row =
+				m_OverrideMaterials[iContainerIdx];
+
+			if (static_cast<int>(row.size()) > iSubIdx && row[iSubIdx])
+			{
+				return row[iSubIdx].get();
+			}
+		}
+
+		if (m_pMaterial)
+		{
+			return m_pMaterial.get();
+		}
+
+		if (m_pMesh)
+		{
+			pKeepAlive = m_pMesh->GetMaterial(iContainerIdx, iSubIdx);
+			return pKeepAlive.get();
+		}
+
 		return nullptr;
 	}
 
@@ -182,7 +228,15 @@ namespace Engine
 		// material block) continue to work without shader changes.
 		GameObject* pOwner = GetGameObjectOwner();
 		if (!pOwner) return;
-		std::shared_ptr<Transform> pTransform = pOwner->GetComponent<Transform>();
+
+		// PreDraw 가 이 프레임에 적어둔 포인터. 없으면(등록 전) 찾아본다.
+		Transform* pTransform = m_pFrameTransform;
+		std::shared_ptr<Transform> pKeepTransform;
+		if (!pTransform)
+		{
+			pKeepTransform = ResolveTransform();
+			pTransform = pKeepTransform.get();
+		}
 		if (!pTransform) return;
 
 		const TRANSFORMBUFFER& tBuffer = pTransform->GetBuffer();
@@ -195,7 +249,8 @@ namespace Engine
 		// Instanced draws share state across every member of the bucket;
 		// use slot (0,0)'s effective material as the representative — same
 		// rationale as Drawable::GetInstData's single-material assumption.
-		std::shared_ptr<Material> pMaterial = GetEffectiveMaterial(0, 0);
+		std::shared_ptr<Material> pKeepAlive;
+		const Material* pMaterial = EffectiveMaterialRaw(0, 0, pKeepAlive);
 		if (!pMaterial) return;
 
 		const MATERIAL& material = pMaterial->GetMaterial();
@@ -350,10 +405,95 @@ namespace Engine
 	{
 		// Phase E4 — self-register with RenderManager every frame so the
 		// owning GameObject's mesh renders. Mirrors Drawable::PreDraw's
-		// AddDrawable. View-frustum culling not yet wired here — first-pass
-		// always-register; refine in a later phase.
+		// AddDrawable.
+		//
+		// View-frustum culling lands here as a flag rather than as a skipped
+		// registration: the bucket this pushes into is also what
+		// RenderShadow walks, and a caster that is off-screen (or behind the
+		// camera) still throws its shadow into view. So the colour passes
+		// read the flag, and the shadow pass ignores it.
+		// 이 프레임 동안 쓸 Transform 을 한 번만 잠가 풀어 둔다.
+		const std::shared_ptr<Transform> pTransform = ResolveTransform();
+		m_pFrameTransform = pTransform.get();
+
+		m_bInFrustum = ComputeInFrustum();
+
 		auto pMR = std::dynamic_pointer_cast<MeshRendererComponent>(shared_from_this());
 		if (pMR) RenderManager::GetInst()->AddMeshRenderer(pMR);
+	}
+
+	std::shared_ptr<Transform> MeshRendererComponent::ResolveTransform() const
+	{
+		std::shared_ptr<Transform> pTransform = m_pInstTransform.lock();
+		if (pTransform)
+		{
+			return pTransform;
+		}
+
+		// Gone (component removed, owner rebuilt) or never looked up yet.
+		if (GameObject* pOwner = GetGameObjectOwner())
+		{
+			pTransform = pOwner->GetComponent<Transform>();
+			m_pInstTransform = pTransform;
+		}
+
+		return pTransform;
+	}
+
+	bool MeshRendererComponent::ComputeInFrustum() const
+	{
+		RenderManager* pRM = RenderManager::GetInst();
+
+		if (!pRM->IsFrustumCull() || !m_pMesh)
+		{
+			return true;
+		}
+
+		// A mesh whose bounding sphere was never computed (radius 0) is one
+		// we know nothing about — draw it rather than risk hiding it.
+		const Vector4& vSphere = m_pMesh->GetBoundingSphereInfo();
+		if (vSphere.w <= 0.f)
+		{
+			return true;
+		}
+
+		Transform* pTransform = m_pFrameTransform;
+		if (!pTransform)
+		{
+			return true;
+		}
+
+		// UI-space transforms carry pixel coordinates and have no world
+		// frustum to be tested against.
+		if (pTransform->GetCameraType() != CAMERA_TYPE::NORMAL)
+		{
+			return true;
+		}
+
+		const Vector3 vCenter = pTransform->GetTransformMatrix().TransformCoord(
+			Vector3(vSphere.x, vSphere.y, vSphere.z));
+
+		// Non-uniform scale (the game's water strips are stretched along x)
+		// grows the sphere by the largest axis. Conservative on purpose.
+		//
+		// Written out rather than via std::fabs: in a debug build that is a
+		// real call per component and it measured 0.45% of the frame.
+		const Vector3& vScale = pTransform->GetScale();
+		float fScale = vScale.x < 0.f ? -vScale.x : vScale.x;
+		const float fY = vScale.y < 0.f ? -vScale.y : vScale.y;
+		const float fZ = vScale.z < 0.f ? -vScale.z : vScale.z;
+		if (fY > fScale) fScale = fY;
+		if (fZ > fScale) fScale = fZ;
+
+		return pRM->IsSphereVisible(vCenter, vSphere.w * fScale);
+	}
+
+	void MeshRendererComponent::EnsureDrawMatrices() const
+	{
+		if (m_pFrameTransform)
+		{
+			m_pFrameTransform->EnsureCameraMatrices();
+		}
 	}
 
 	std::shared_ptr<Component> MeshRendererComponent::Clone()

@@ -1,6 +1,8 @@
 #include "Window.h"
 #include "../resource.h"
 #include "PathManager.h"
+#include "Logger.h"
+#include "DebugServer.h"
 #include "../Input/Input.h"
 #include "../Bindable/Box.h"
 #include "../Bindable/Sphere.h"
@@ -44,6 +46,10 @@
 
 namespace Engine
 {
+	// The windowed frame. Shared by Create and SetDisplayMode so the two
+	// can't drift apart.
+	constexpr DWORD kWindowedFrameStyle = WS_OVERLAPPED | WS_MINIMIZEBOX | WS_CAPTION | WS_SYSMENU;
+
 	class DepthStencilState;
 	class HullShader;
 	class DomainShader;
@@ -58,6 +64,8 @@ namespace Engine
 		, pTimer(nullptr)
 		, m_iWidth(0)
 		, m_iHeight(0)
+		, m_bFullscreen(false)
+		, m_bApplyingMode(false)
 		, bCursorEnable(false)
 		, bLockRotate(false)
 		, m_fFixedTime(0.f)
@@ -130,6 +138,12 @@ namespace Engine
 
 		CPathManager::DestoryInst();
 
+		CDebugServer::DestoryInst();
+
+		// Closed last, so teardown above still has somewhere to log.
+		CLogger::GetInst()->Write(ELogLevel::LV_INFO, "ENGINE", "shutdown");
+		CLogger::DestoryInst();
+
 		if (m_hWnd)
 		{
 			CloseWindow(m_hWnd);
@@ -188,6 +202,11 @@ namespace Engine
 		return bCursorEnable;
 	}
 
+	bool Window::IsFullscreen() const
+	{
+		return m_bFullscreen;
+	}
+
 	bool Window::IsRun() const
 	{
 		return m_bRun;
@@ -215,6 +234,137 @@ namespace Engine
 		m_mapResizeCallbacks.erase(iToken);
 	}
 
+	void Window::NotifyResize()
+	{
+		// Copy first so a listener that unregisters itself inside the
+		// callback doesn't invalidate the iterator.
+		auto callbacks = m_mapResizeCallbacks;
+
+		for (auto& kv : callbacks)
+		{
+			if (kv.second)
+			{
+				kv.second(m_iWidth, m_iHeight);
+			}
+		}
+	}
+
+	bool Window::SetDisplayMode(int iWidth, int iHeight, bool bFullscreen)
+	{
+		if (!m_hWnd || iWidth <= 0 || iHeight <= 0)
+		{
+			return false;
+		}
+
+		// The monitor the window is actually on, not the primary one -
+		// people drag the window somewhere before opening the options.
+		MONITORINFO tMonitor = {};
+		tMonitor.cbSize = sizeof(MONITORINFO);
+
+		if (!GetMonitorInfo(MonitorFromWindow(m_hWnd, MONITOR_DEFAULTTONEAREST), &tMonitor))
+		{
+			return false;
+		}
+
+		const int iMonitorW = tMonitor.rcMonitor.right - tMonitor.rcMonitor.left;
+		const int iMonitorH = tMonitor.rcMonitor.bottom - tMonitor.rcMonitor.top;
+
+		int iClientW = bFullscreen ? iMonitorW : iWidth;
+		int iClientH = bFullscreen ? iMonitorH : iHeight;
+
+		// A windowed client area larger than the monitor pushes the title
+		// bar off-screen, and the options screen that caused it would be
+		// out of reach to undo it.
+		if (iClientW > iMonitorW)
+		{
+			iClientW = iMonitorW;
+		}
+
+		if (iClientH > iMonitorH)
+		{
+			iClientH = iMonitorH;
+		}
+
+		if (iClientW == m_iWidth && iClientH == m_iHeight && bFullscreen == m_bFullscreen)
+		{
+			return true;
+		}
+
+		const DWORD iStyle = bFullscreen
+			? (WS_POPUP | WS_VISIBLE)
+			: (kWindowedFrameStyle | WS_VISIBLE);
+
+		RECT rc = { 0, 0, iClientW, iClientH };
+		AdjustWindowRect(&rc, iStyle, false);
+
+		const int iFrameW = rc.right - rc.left;
+		const int iFrameH = rc.bottom - rc.top;
+
+		int iX = tMonitor.rcMonitor.left;
+		int iY = tMonitor.rcMonitor.top;
+
+		if (!bFullscreen)
+		{
+			// Centred on the work area, so the taskbar doesn't cover the
+			// bottom of the window.
+			iX = tMonitor.rcWork.left + ((tMonitor.rcWork.right - tMonitor.rcWork.left) - iFrameW) / 2;
+			iY = tMonitor.rcWork.top + ((tMonitor.rcWork.bottom - tMonitor.rcWork.top) - iFrameH) / 2;
+
+			if (iX < tMonitor.rcWork.left)
+			{
+				iX = tMonitor.rcWork.left;
+			}
+
+			if (iY < tMonitor.rcWork.top)
+			{
+				iY = tMonitor.rcWork.top;
+			}
+		}
+
+		m_bApplyingMode = true;
+
+		SetWindowLongPtr(m_hWnd, GWL_STYLE, static_cast<LONG_PTR>(iStyle));
+		SetWindowPos(m_hWnd, nullptr, iX, iY, iFrameW, iFrameH,
+			SWP_NOZORDER | SWP_FRAMECHANGED | SWP_NOACTIVATE);
+
+		m_bApplyingMode = false;
+
+		// What was asked for is the frame; what the swap chain has to match
+		// is the client area. AdjustWindowRect is the only thing standing
+		// between them and it can be off under per-monitor DPI.
+		RECT rcClient = {};
+		GetClientRect(m_hWnd, &rcClient);
+
+		m_iWidth = rcClient.right - rcClient.left;
+		m_iHeight = rcClient.bottom - rcClient.top;
+		m_bFullscreen = bFullscreen;
+
+		if (!Graphics::GetInst()->Resize(m_iWidth, m_iHeight))
+		{
+			LOG_ERROR("ENGINE", "swap chain resize failed (%dx%d)", m_iWidth, m_iHeight);
+			return false;
+		}
+
+		if (!RenderManager::GetInst()->Resize())
+		{
+			LOG_ERROR("ENGINE", "render target resize failed (%dx%d)", m_iWidth, m_iHeight);
+			return false;
+		}
+
+		// The cursor clip was cut to the old client rect.
+		if (!bCursorEnable)
+		{
+			CursorDisable();
+		}
+
+		NotifyResize();
+
+		LOG_INFO("ENGINE", "display %dx%d %s", m_iWidth, m_iHeight,
+			bFullscreen ? "fullscreen" : "windowed");
+
+		return true;
+	}
+
 	bool Window::Init(const TCHAR* pTitle, const TCHAR* pClass, HINSTANCE hInst, WNDPROC proc, int iWidth, int iHeight)
 	{
 		m_hInst = hInst;
@@ -224,8 +374,9 @@ namespace Engine
 
 		Register(pClass, hInst, proc);
 
-		if (!Create(pTitle, pClass, hInst))
+		if (!Create(pTitle, pClass, hInst, m_iWidth, m_iHeight))
 		{
+			printf_s("error\n");
 			return false;
 		}
 
@@ -234,6 +385,12 @@ namespace Engine
 		{
 			return false;
 		}
+
+		// 로그는 경로 다음, 나머지 전부보다 앞이다 — 뒤따르는 초기화가
+		// 실패하면 그 실패를 적을 곳이 이미 있어야 한다. 파일을 못 열어도
+		// 진행한다(디버거 출력은 그대로 나간다).
+		CLogger::GetInst()->Init();
+		LOG_INFO("ENGINE", "window %dx%d", iWidth, iHeight);
 
 		if (!Graphics::GetInst()->Init(m_hWnd, iWidth, iHeight))
 		{
@@ -300,7 +457,7 @@ namespace Engine
 	bool Window::Create(const TCHAR* pTitle, const TCHAR* pClass, HINSTANCE hInst, int iWidth, int iHeight)
 	{
 		RECT rc = { 0,0,iWidth,iHeight };
-		DWORD iStyle = WS_OVERLAPPED | WS_MINIMIZEBOX | WS_CAPTION | WS_SYSMENU;
+		DWORD iStyle = kWindowedFrameStyle;
 
 		m_hWnd = CreateWindowW(pClass, pTitle, iStyle,
 			rc.left, rc.top, rc.right, rc.bottom, nullptr, nullptr, hInst, nullptr);
@@ -403,6 +560,10 @@ namespace Engine
 
 	void Window::PreDraw(float fDeltaTime)
 	{
+		// Snapshot the camera frustum before the scene registers anything:
+		// every MeshRendererComponent::PreDraw below tests against it.
+		RenderManager::GetInst()->BeginCullFrame();
+
 		SceneManager::GetInst()->PreDraw(fDeltaTime);
 
 		RenderManager::GetInst()->Update(fDeltaTime);
@@ -453,6 +614,9 @@ namespace Engine
 		return static_cast<int>(msg.wParam);
 	}
 
+	double Window::m_fPhaseMs = 0.0;
+	bool   Window::m_bTickMask = true;
+
 	void Window::Logic()
 	{
 		pTimer->Update();
@@ -461,15 +625,32 @@ namespace Engine
 
 		bool bRanDraw = false;
 
+		// Phase cost (see PhaseMs). Closed just before Draw.
+		LARGE_INTEGER tFreq, tBeg, tEnd;
+		QueryPerformanceFrequency(&tFreq);
+		QueryPerformanceCounter(&tBeg);
+
 		if (Input(fDeltaTime))
 		{
 			m_fFixedTime += fDeltaTime;
+
+			// Cap the catch-up. Overflow is dropped instead of carried over —
+			// carrying it just reproduces the spiral on the next frame. The
+			// cost is that game time runs slightly short while the frame rate
+			// is already collapsed, which is the standard trade.
+			int iFixedStep = 0;
 
 			while (m_fFixedTime >= FIXED_UPDATE_TIME)
 			{
 				FixedUpdate(FIXED_UPDATE_TIME);
 
 				m_fFixedTime -= FIXED_UPDATE_TIME;
+
+				if (++iFixedStep >= MAX_FIXED_UPDATE_STEP)
+				{
+					m_fFixedTime = 0.f;
+					break;
+				}
 			}
 
 			if (Update(fDeltaTime))
@@ -479,6 +660,11 @@ namespace Engine
 				if (PostUpdate(fDeltaTime))
 				{
 					PreDraw(fDeltaTime);
+
+					QueryPerformanceCounter(&tEnd);
+					m_fPhaseMs = m_fPhaseMs * 0.9
+					           + (1000.0 * (tEnd.QuadPart - tBeg.QuadPart)
+					              / tFreq.QuadPart) * 0.1;
 
 					Draw(fDeltaTime);
 
@@ -542,7 +728,9 @@ namespace Engine
 			// SIZE_MINIMIZED reports (0, 0) which would zero out every
 			// anchor-driven UI rect — skip it. Real resize / restore /
 			// maximize paths still notify.
-			if (wParam != SIZE_MINIMIZED && m_pInst)
+			// SetDisplayMode's own SetWindowPos lands here too, before the
+			// render targets have been rebuilt. It notifies at the end.
+			if (wParam != SIZE_MINIMIZED && m_pInst && !m_pInst->m_bApplyingMode)
 			{
 				const int iW = LOWORD(lParam);
 				const int iH = HIWORD(lParam);
@@ -550,13 +738,7 @@ namespace Engine
 				{
 					m_pInst->m_iWidth = iW;
 					m_pInst->m_iHeight = iH;
-					// Copy first so a listener that unregisters itself
-					// inside the callback doesn't invalidate the iterator.
-					auto callbacks = m_pInst->m_mapResizeCallbacks;
-					for (auto& kv : callbacks)
-					{
-						if (kv.second) kv.second(iW, iH);
-					}
+					m_pInst->NotifyResize();
 				}
 			}
 			break;

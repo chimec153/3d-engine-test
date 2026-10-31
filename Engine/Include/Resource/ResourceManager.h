@@ -50,7 +50,7 @@ namespace Engine
 		std::shared_ptr<Sequence> CreateSequence(const std::string& strTag);
 		std::shared_ptr<Sequence> FindSequence(const std::string& strTag)	const;
 
-		// Debug: dump registered skeleton / sequence tags to OutputDebugString.
+		// Debug: dump registered skeleton / sequence tags to the engine log.
 		void DumpRegisteredTags()	const;
 		std::shared_ptr<Animation> FindAnimation(const std::string& strTag)	const;
 		void LoadFile(const TCHAR* pFilePath, const std::string& strPathKey = MESH_PATH);
@@ -69,10 +69,27 @@ namespace Engine
 		std::shared_ptr<Sound> CreateSound(const std::string& strSound, const char* pFilePath, const std::string& strPathKey = SOUND_PATH, float fMin = 0.5f, float fMax = 5000.f, FMOD_MODE b3D = FMOD_3D, bool bLoop = false);
 		std::shared_ptr<Sound> FindSound(const std::string& strSound)	const;
 		void Play_Sound(const std::string& strSound);
+		// Fire-and-forget one-shot at a world position. Only meaningful for
+		// sounds registered FMOD_3D; a 2D sound ignores the position.
+		void Play_Sound_At(const std::string& strSound, const Vector3& vPos, const Vector3& vVel);
 		void Stop_Sound(const std::string& strSound);
+
+		// Put the listener somewhere other than the camera. A top-down RTS
+		// camera sits tens of units above the board, and that height lands in
+		// every distance the mixer computes — zoomed out it dwarfs the board
+		// itself, so every sound collapses to the same volume. Aiming the
+		// listener at the point the camera looks at removes that term.
+		// Once set it stays set; Update stops consulting the camera.
+		void SetListenerOverride(const Vector3& vPos, const Vector3& vVel,
+			const Vector3& vForward, const Vector3& vUp);
 
 	private:
 		FMOD::System* m_pSoundSystem;
+		bool    m_bListenerOverride;
+		Vector3 m_vListenerPos;
+		Vector3 m_vListenerVel;
+		Vector3 m_vListenerForward;
+		Vector3 m_vListenerUp;
 
 	public:
 		bool Init();

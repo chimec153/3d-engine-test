@@ -65,7 +65,10 @@ namespace
 	// decorator Components like PaperBurn that bind per-instance state).
 	// Returns true if the instanced draw was issued; false means the
 	// caller must fall back to RenderSoloMR for each member.
-	bool TryRenderInstancedBucket(const std::list<std::shared_ptr<Engine::MeshRendererComponent>>& bucket)
+	// piDrawn, when given, receives how many members actually went into the
+	// instanced draw — the debug HUD reports drawn counts, not bucket sizes.
+	bool TryRenderInstancedBucket(const std::vector<std::shared_ptr<Engine::MeshRendererComponent>>& bucket,
+	                              int* piDrawn = nullptr)
 	{
 		if (bucket.size() < 2) return false;
 
@@ -140,13 +143,35 @@ namespace
 		}
 		if (!pInstPS) return false;
 
-		// Build per-instance data buffer.
-		const int iCount = static_cast<int>(bucket.size());
+		// Build per-instance data buffer — visible members only. The bucket
+		// still holds everything (RenderShadow needs off-screen casters), so
+		// this is where view-frustum culling actually saves work: GetInstData
+		// is the expensive part of the pass and it now runs once per visible
+		// entity instead of once per entity.
+		int iCount = 0;
+		for (const auto& pMR : bucket)
+		{
+			if (pMR && pMR->IsInFrustum()) ++iCount;
+		}
+
+		// Nothing on screen from this bucket. Report it as handled — falling
+		// through to the solo path would draw the whole bucket again.
+		if (iCount == 0)
+		{
+			if (piDrawn) *piDrawn = 0;
+			return true;
+		}
+
 		std::vector<char> data(static_cast<size_t>(iInstSize) * iCount, 0);
 		int idx = 0;
 		for (const auto& pMR : bucket)
 		{
-			if (pMR) pMR->GetInstData(&data[idx * iInstSize], iInstSize);
+			if (!pMR || !pMR->IsInFrustum()) continue;
+			// 카메라 상대 행렬은 그리는 쪽이 채운다. 그림자 인스턴스 경로에
+			// 같은 줄이 없는 것이 요점이다 — 화면 밖 오브젝트는 이 계산을
+			// 치르지 않는다 (Transform::EnsureCameraMatrices).
+			pMR->EnsureDrawMatrices();
+			pMR->GetInstData(&data[idx * iInstSize], iInstSize);
 			++idx;
 		}
 
@@ -193,6 +218,7 @@ namespace
 		pInstPS->PostBind();
 		if (pFirst->GetMaterial()) pFirst->GetMaterial()->PostBind();
 		pInstVS->PostBind();
+		if (piDrawn) *piDrawn = iCount;
 		return true;
 	}
 
@@ -204,7 +230,7 @@ namespace
 	// matCameraViewToLightClip semantic maps to the third matrix, which
 	// Transform::Bind() already filled with the per-MR light WVP. So no
 	// new instance-data writer is needed: same bytes drive both passes.
-	bool TryRenderShadowInstancedBucket(const std::list<std::shared_ptr<Engine::MeshRendererComponent>>& bucket)
+	bool TryRenderShadowInstancedBucket(const std::vector<std::shared_ptr<Engine::MeshRendererComponent>>& bucket)
 	{
 		if (bucket.size() < 2) return false;
 
@@ -333,6 +359,62 @@ namespace Engine
 		m_LightList[static_cast<int>(pLight->GetLightType())].push_back(pLight);
 	}
 
+	void RenderManager::BeginCullFrame()
+	{
+		m_iCullTested  = 0;
+		m_iCullSkipped = 0;
+
+		// PostUpdate ran just before this, so what accumulated belongs to
+		// this frame. Snapshot it and start the next count.
+		m_iXformRebuildLast = m_iXformRebuildCur;
+		m_iXformRebuildCur  = 0;
+
+		// 카메라 행렬은 이 프레임의 Draw 에서 채워진다 — 지난 프레임 값을
+		// 내어주고 새로 센다 (PostUpdate 쪽과 한 프레임 어긋난다).
+		m_iCameraFillLast = m_iCameraFillCur;
+		m_iCameraFillCur  = 0;
+
+		m_CullFrustum.bValid = false;
+
+		if (!m_bFrustumCull)
+		{
+			return;
+		}
+
+		// The world camera only. UI-space transforms have no frustum and are
+		// never culled (MeshRendererComponent::PreDraw checks the type).
+		const std::shared_ptr<Camera>& pCamera =
+			Graphics::GetInst()->GetCamera(CAMERA_TYPE::NORMAL);
+
+		if (!pCamera)
+		{
+			return;
+		}
+
+		// Camera::Update rebuilt m_matVP in the Update phase, which is two
+		// phases before PreDraw, so this is the matrix the frame will draw
+		// with.
+		m_CullFrustum.FromViewProject(pCamera->GetViewProject());
+	}
+
+	bool RenderManager::IsSphereVisible(const Vector3& vCenter, float fRadius)
+	{
+		if (!m_bFrustumCull || !m_CullFrustum.bValid)
+		{
+			return true;
+		}
+
+		++m_iCullTested;
+
+		if (m_CullFrustum.SphereVisible(vCenter, fRadius))
+		{
+			return true;
+		}
+
+		++m_iCullSkipped;
+		return false;
+	}
+
 	void RenderManager::AddMeshRenderer(const std::shared_ptr<MeshRendererComponent>& pMR)
 	{
 		if (!pMR) return;
@@ -418,57 +500,12 @@ namespace Engine
 		// Phase E7 — RenderV2 init removed. Sort-by-state will be reintroduced
 		// inside the V1 render path in a follow-up.
 
-		// MRT0~3: albedo/normal/specMap/specColor (RGBA8 each).
-		// MRT4: per-pixel emissive (R11G11B10_FLOAT for HDR in 4B).
-		// MRT4's SRV is rebound to t18 in RenderLight() because t15 is Shadow.
-		const std::vector<DXGI_FORMAT>& format = {
-			DXGI_FORMAT_R8G8B8A8_UNORM,
-			DXGI_FORMAT_R8G8B8A8_UNORM,
-			DXGI_FORMAT_R8G8B8A8_UNORM,
-			DXGI_FORMAT_R8G8B8A8_UNORM,
-			DXGI_FORMAT_R11G11B10_FLOAT,
-		};
-
-		pMRT = std::make_shared<MRT>(format, 11);
-
-		if (pMRT == nullptr)
+		if (!CreateScreenTargets())
 		{
 			return false;
 		}
 
-		pMRT->SetTag("MRT");
-
-		for (int i = 0; i < static_cast<int>(LIGHT_TYPE::END); ++i)
 		{
-			const std::vector<DXGI_FORMAT>& format = { DXGI_FORMAT_R8G8B8A8_UNORM };
-
-			pDepthBuffer[i] = std::make_shared<MRT>(format, 0, DXGI_FORMAT_R32_TYPELESS, DXGI_FORMAT_D32_FLOAT, DXGI_FORMAT_R32_FLOAT);
-
-			char name[TEXT_LEN];
-
-			sprintf_s(name, "DepthBuffer %d", i);
-
-			pDepthBuffer[i]->SetTag(name);
-
-			pDepthBuffer[i]->Clear();
-		}
-
-		m_pDecalMRT = std::make_shared<MRT>(format, 25);
-
-		m_pDecalMRT->SetTag("DecalMRT");
-
-		// UE CustomDepth + CustomStencil target. R32 depth-only에서 D24S8로
-		// 승격 — outline 패스가 stencil 채널로 라인 색을 분기하기 위함.
-		// Sampled at t19(depth) + t29(stencil) in CompositeCustomDepth/RenderOutline.
-		{
-			const std::vector<DXGI_FORMAT> noColor = {};
-			m_pCustomDepth = std::make_shared<MRT>(noColor, 0,
-				DXGI_FORMAT_R24G8_TYPELESS,
-				DXGI_FORMAT_D24_UNORM_S8_UINT,
-				DXGI_FORMAT_R24_UNORM_X8_TYPELESS,
-				DXGI_FORMAT_X24_TYPELESS_G8_UINT);
-			if (m_pCustomDepth) m_pCustomDepth->SetTag("CustomDepth");
-
 			// Depth + Stencil REPLACE: 모든 픽셀에 대해 OMSetDepthStencilState
 			// 의 StencilRef(= 각 MR의 CustomStencil 값)로 stencil 기록.
 			D3D11_DEPTH_STENCIL_DESC dsDesc = {};
@@ -622,8 +659,6 @@ namespace Engine
 			return false;
 		}
 
-		m_pLightBuffer = std::make_shared<StructuredBuffer>(Window::GetInst()->GetWidth() * Window::GetInst()->GetHeight() / (16 * 1024), 4);
-
 		m_pAverageLightBuffer = std::make_shared<StructuredBuffer>(1, 4);
 
 		m_pPrevAverageLightBuffer = std::make_shared<StructuredBuffer>(1, 4);
@@ -635,18 +670,12 @@ namespace Engine
 		// Shockwave distortion buffer — bound at b13 during RenderHDR.
 		m_pShockwaveCBuffer = std::make_shared<ConstantBuffer<SHOCKWAVECBUFFER>>(13);
 
-		m_tDownScaleCBuffer.iResX = Window::GetInst()->GetWidth() / 4;
-		m_tDownScaleCBuffer.iResY = Window::GetInst()->GetHeight() / 4;
-
-		m_tDownScaleCBuffer.iDomain = (Window::GetInst()->GetWidth() * Window::GetInst()->GetHeight()) / 16;
-
-		m_tDownScaleCBuffer.iGroupSize = (Window::GetInst()->GetWidth() * Window::GetInst()->GetHeight()) / (16 * 1024);
-
+		// iResX / iResY / iDomain / iGroupSize are filled by
+		// UpdateScreenConstants at the end of Init - the same call a
+		// resolution change re-runs.
 		m_tDownScaleCBuffer.fBloomThreshold = 0.5f;
 
 		m_fAdaptationSpeed = 1.f;
-
-		m_pDownScaleCBuffer->UpdateBuffer(m_tDownScaleCBuffer);
 
 		m_tHDRCBuffer.fMiddleGray = 0.25f;
 		m_tHDRCBuffer.fLumWhiteSqr = 1.f;
@@ -666,21 +695,9 @@ namespace Engine
 
 		m_pBloomHorizontalFilterCS = std::make_shared<ComputeShader>(TEXT("HDR.fx"), "HorizonFilter");
 
-		m_pHDRTexture = std::make_shared<MRT>(std::vector<DXGI_FORMAT>({DXGI_FORMAT_R16G16B16A16_FLOAT}), 7);
-
 		m_pHDRPS = std::make_shared<PixelShader>(TEXT("HDR.fx"), "FinalPassPS");
 
-		m_pHDRDownScaleTexture = std::make_shared<Texture>(Window::GetInst()->GetWidth() / 4, Window::GetInst()->GetHeight() / 4, 2, DXGI_FORMAT_R32G32B32A32_FLOAT);
-
-		m_pBloomTexture = std::make_shared<Texture>(Window::GetInst()->GetWidth() / 4, Window::GetInst()->GetHeight() / 4, 0, DXGI_FORMAT_R32G32B32A32_FLOAT);
-
-		m_pBloomFinalTexture = std::make_shared<Texture>(Window::GetInst()->GetWidth() / 4, Window::GetInst()->GetHeight() / 4, 3, DXGI_FORMAT_R32G32B32A32_FLOAT);
-
-		m_pBlurTarget = std::make_shared<MRT>(std::vector<DXGI_FORMAT>({DXGI_FORMAT_R8G8B8A8_UNORM}) , 0);
-
 		m_pBlurCS = std::make_shared<ComputeShader>(TEXT("Particle.fx"), "Blur");
-
-		m_pBlurTexture = std::make_shared<Texture>(Window::GetInst()->GetWidth(), Window::GetInst()->GetHeight(), 0, DXGI_FORMAT_R8G8B8A8_UNORM);
 
 		pBlurNullVertexShader = std::make_shared<VertexShader>(TEXT("Particle.fx"), "NullVS");
 
@@ -705,9 +722,7 @@ namespace Engine
 		// b14는 D3D11 cbuffer 슬롯 범위(b0..b13) 밖. UI.fx UITint와 같은 b13 공유 —
 		// Outline 패스가 RenderUI 직전이라 슬롯 충돌 없음.
 		m_pOutlineCBuffer = std::make_shared<ConstantBuffer<OUTLINECBUFFER>>(13);
-		m_tOutlineCBuffer.vTexelSize.x = 1.f / Window::GetInst()->GetWidth();
-		m_tOutlineCBuffer.vTexelSize.y = 1.f / Window::GetInst()->GetHeight();
-		if (m_pOutlineCBuffer) m_pOutlineCBuffer->UpdateBuffer(m_tOutlineCBuffer);
+		UpdateScreenConstants();
 
 		m_pFogCBuffer = std::make_shared<ConstantBuffer<FOGCBUFFER>>(12);
 
@@ -730,6 +745,142 @@ namespace Engine
 #ifdef _DEBUG
 		InitDebugLines();
 #endif
+
+		return true;
+	}
+
+	// Every render target here is sized to the window, so a resolution change
+	// has to build them all again. Init and Resize share the one list - two
+	// copies would drift apart the moment a target is added.
+	bool RenderManager::CreateScreenTargets()
+	{
+		// MRT0~3: albedo/normal/specMap/specColor (RGBA8 each).
+		// MRT4: per-pixel emissive (R11G11B10_FLOAT for HDR in 4B).
+		// MRT4's SRV is rebound to t18 in RenderLight() because t15 is Shadow.
+		const std::vector<DXGI_FORMAT>& format = {
+			DXGI_FORMAT_R8G8B8A8_UNORM,
+			DXGI_FORMAT_R8G8B8A8_UNORM,
+			DXGI_FORMAT_R8G8B8A8_UNORM,
+			DXGI_FORMAT_R8G8B8A8_UNORM,
+			DXGI_FORMAT_R11G11B10_FLOAT,
+		};
+
+		pMRT = std::make_shared<MRT>(format, 11);
+
+		if (pMRT == nullptr)
+		{
+			return false;
+		}
+
+		pMRT->SetTag("MRT");
+
+		for (int i = 0; i < static_cast<int>(LIGHT_TYPE::END); ++i)
+		{
+			const std::vector<DXGI_FORMAT>& format = { DXGI_FORMAT_R8G8B8A8_UNORM };
+
+			pDepthBuffer[i] = std::make_shared<MRT>(format, 0, DXGI_FORMAT_R32_TYPELESS, DXGI_FORMAT_D32_FLOAT, DXGI_FORMAT_R32_FLOAT);
+
+			char name[TEXT_LEN];
+
+			sprintf_s(name, "DepthBuffer %d", i);
+
+			pDepthBuffer[i]->SetTag(name);
+
+			pDepthBuffer[i]->Clear();
+		}
+
+		m_pDecalMRT = std::make_shared<MRT>(format, 25);
+
+		m_pDecalMRT->SetTag("DecalMRT");
+
+		// UE CustomDepth + CustomStencil target. R32 depth-only에서 D24S8로
+		// 승격 — outline 패스가 stencil 채널로 라인 색을 분기하기 위함.
+		// Sampled at t19(depth) + t29(stencil) in CompositeCustomDepth/RenderOutline.
+		{
+			const std::vector<DXGI_FORMAT> noColor = {};
+			m_pCustomDepth = std::make_shared<MRT>(noColor, 0,
+				DXGI_FORMAT_R24G8_TYPELESS,
+				DXGI_FORMAT_D24_UNORM_S8_UINT,
+				DXGI_FORMAT_R24_UNORM_X8_TYPELESS,
+				DXGI_FORMAT_X24_TYPELESS_G8_UINT);
+			if (m_pCustomDepth) m_pCustomDepth->SetTag("CustomDepth");
+
+		}
+
+		m_pLightBuffer = std::make_shared<StructuredBuffer>(Window::GetInst()->GetWidth() * Window::GetInst()->GetHeight() / (16 * 1024), 4);
+
+		m_pHDRTexture = std::make_shared<MRT>(std::vector<DXGI_FORMAT>({DXGI_FORMAT_R16G16B16A16_FLOAT}), 7);
+
+		m_pHDRDownScaleTexture = std::make_shared<Texture>(Window::GetInst()->GetWidth() / 4, Window::GetInst()->GetHeight() / 4, 2, DXGI_FORMAT_R32G32B32A32_FLOAT);
+
+		m_pBloomTexture = std::make_shared<Texture>(Window::GetInst()->GetWidth() / 4, Window::GetInst()->GetHeight() / 4, 0, DXGI_FORMAT_R32G32B32A32_FLOAT);
+
+		m_pBloomFinalTexture = std::make_shared<Texture>(Window::GetInst()->GetWidth() / 4, Window::GetInst()->GetHeight() / 4, 3, DXGI_FORMAT_R32G32B32A32_FLOAT);
+
+		m_pBlurTarget = std::make_shared<MRT>(std::vector<DXGI_FORMAT>({DXGI_FORMAT_R8G8B8A8_UNORM}) , 0);
+
+		m_pBlurTexture = std::make_shared<Texture>(Window::GetInst()->GetWidth(), Window::GetInst()->GetHeight(), 0, DXGI_FORMAT_R8G8B8A8_UNORM);
+
+		return true;
+	}
+
+	// The resolution-derived shader constants. Split from the targets because
+	// the cbuffers themselves survive a resize - only their contents change.
+	void RenderManager::UpdateScreenConstants()
+	{
+		const int iWidth  = Window::GetInst()->GetWidth();
+		const int iHeight = Window::GetInst()->GetHeight();
+
+		m_tDownScaleCBuffer.iResX = iWidth / 4;
+		m_tDownScaleCBuffer.iResY = iHeight / 4;
+		m_tDownScaleCBuffer.iDomain = (iWidth * iHeight) / 16;
+		// Must stay in step with m_pLightBuffer's element count above - the
+		// first downscale pass writes one element per group.
+		m_tDownScaleCBuffer.iGroupSize = (iWidth * iHeight) / (16 * 1024);
+
+		if (m_pDownScaleCBuffer)
+		{
+			m_pDownScaleCBuffer->UpdateBuffer(m_tDownScaleCBuffer);
+		}
+
+		m_tOutlineCBuffer.vTexelSize.x = 1.f / iWidth;
+		m_tOutlineCBuffer.vTexelSize.y = 1.f / iHeight;
+
+		if (m_pOutlineCBuffer)
+		{
+			m_pOutlineCBuffer->UpdateBuffer(m_tOutlineCBuffer);
+		}
+	}
+
+	// Resolution change. Window::SetDisplayMode calls this straight after
+	// Graphics::Resize, with the window already at its new size. Old targets
+	// are dropped first so their memory is back before the new ones ask for
+	// theirs - at 4K the GBuffer set alone is a few hundred MB.
+	bool RenderManager::Resize()
+	{
+		pMRT.reset();
+
+		for (int i = 0; i < static_cast<int>(LIGHT_TYPE::END); ++i)
+		{
+			pDepthBuffer[i].reset();
+		}
+
+		m_pDecalMRT.reset();
+		m_pCustomDepth.reset();
+		m_pLightBuffer.reset();
+		m_pHDRTexture.reset();
+		m_pHDRDownScaleTexture.reset();
+		m_pBloomTexture.reset();
+		m_pBloomFinalTexture.reset();
+		m_pBlurTarget.reset();
+		m_pBlurTexture.reset();
+
+		if (!CreateScreenTargets())
+		{
+			return false;
+		}
+
+		UpdateScreenConstants();
 
 		return true;
 	}
@@ -949,6 +1100,11 @@ namespace Engine
 
 	void RenderManager::RenderOpaque()
 	{
+		// Pass cost, for the cull A/B (see GetOpaqueMs).
+		LARGE_INTEGER tFreq, tBeg, tEnd;
+		QueryPerformanceFrequency(&tFreq);
+		QueryPerformanceCounter(&tBeg);
+
 		pMRT->SetTargets();
 
 		// Invalidate the per-shader bound caches at pass entry — between
@@ -967,7 +1123,7 @@ namespace Engine
 		// SetTexture calls between adjacent same-state buckets.
 		auto& mapBuckets = m_mapMeshInstance[static_cast<int>(RENDER_LAYER::OPACUE)];
 
-		using BucketRef = std::list<std::shared_ptr<MeshRendererComponent>>*;
+		using BucketRef = std::vector<std::shared_ptr<MeshRendererComponent>>*;
 		using SortEntry = std::tuple<void*, void*, void*, BucketRef>;
 		std::vector<SortEntry> sortedBuckets;
 		sortedBuckets.reserve(mapBuckets.size());
@@ -999,15 +1155,29 @@ namespace Engine
 		for (auto& entry : sortedBuckets)
 		{
 			auto& bucket = *std::get<3>(entry);
-			if (TryRenderInstancedBucket(bucket))
+			int iDrawn = 0;
+			if (TryRenderInstancedBucket(bucket, &iDrawn))
 			{
-				m_InstancedBucketCounts.push_back(static_cast<int>(bucket.size()));
+				if (iDrawn > 0)
+				{
+					m_InstancedBucketCounts.push_back(iDrawn);
+				}
 				continue;
 			}
-			for (const auto& pMR : bucket) RenderSoloMR(pMR);
+			// Off-screen members are skipped here too. The shadow pass walks
+			// the same bucket without this filter, so their shadows stay.
+			for (const auto& pMR : bucket)
+			{
+				if (pMR && !pMR->IsInFrustum()) continue;
+				RenderSoloMR(pMR);
+			}
 		}
 
 		pMRT->ResetTargets();
+
+		QueryPerformanceCounter(&tEnd);
+		m_fOpaqueMs = m_fOpaqueMs * 0.9
+		            + (1000.0 * (tEnd.QuadPart - tBeg.QuadPart) / tFreq.QuadPart) * 0.1;
 	}
 
 	void RenderManager::SetFOVValueX(float fX)
@@ -1215,7 +1385,9 @@ namespace Engine
 
 			for (; iterL != iterLEnd; ++iterL)
 			{
-				(*iterL)->Bind();
+				// true: the alpha shaders never read the light-independent flag,
+				// so the light's cbuffer goes out unchanged.
+				(*iterL)->Bind(true);
 
 				// Phase E5 — Drawable iterate / instancing removed (no live
 				// Drawable instances).
@@ -1294,6 +1466,12 @@ namespace Engine
 
 		pMultiPixelShader->Bind();
 
+		// The light-independent terms (global ambient fill, env spec, emissive)
+		// live inside this per-light additive pass, so only the first pass may
+		// contribute them. Without this every extra light adds another full
+		// ambient fill over the whole screen.
+		bool bFirstLightPass = true;
+
 		for (int i = 0; i < static_cast<int>(LIGHT_TYPE::END); ++i)
 		{
 			pDepthBuffer[i]->SetDepthSRV(15);
@@ -1303,12 +1481,13 @@ namespace Engine
 
 			for (; iter != iterEnd; ++iter)
 			{
-				(*iter)->Bind();
+				(*iter)->Bind(bFirstLightPass);
 
 				Graphics::GetInst()->GetDeviceContext()->Draw(4, 0);
 
 				(*iter)->PostBind();
 
+				bFirstLightPass = false;
 			}
 
 			pDepthBuffer[i]->ResetSRV(15);
@@ -1330,6 +1509,11 @@ namespace Engine
 
 	void RenderManager::RenderShadow()
 	{
+		// Pass cost, for the cull A/B (see GetOpaqueMs).
+		LARGE_INTEGER tFreq, tBeg, tEnd;
+		QueryPerformanceFrequency(&tFreq);
+		QueryPerformanceCounter(&tBeg);
+
 		const std::shared_ptr<LightComponent>& pLight = Graphics::GetInst()->GetLight();
 
 		if (!pLight)
@@ -1408,6 +1592,10 @@ namespace Engine
 		pShadowPixelShader->PostBind();
 
 		pDepthBuffer[2]->ResetTargets();
+
+		QueryPerformanceCounter(&tEnd);
+		m_fShadowMs = m_fShadowMs * 0.9
+		            + (1000.0 * (tEnd.QuadPart - tBeg.QuadPart) / tFreq.QuadPart) * 0.1;
 	}
 
 	std::shared_ptr<class Texture> RenderManager::GetHDRDownScaleTexture() const
@@ -1669,7 +1857,19 @@ namespace Engine
 
 		for (int i = 0; i < static_cast<int>(RENDER_LAYER::END); ++i)
 		{
-			m_mapMeshInstance[i].clear();
+			// Empty each bucket but keep the map's keys and each vector's
+			// capacity — that is the point of the vector (see the member's
+			// comment). Clearing the map instead would free every bucket
+			// and hand next frame's registrations a fresh allocation each.
+			//
+			// Buckets left empty cost an iteration and are skipped by every
+			// pass; their number is bounded by the distinct instance keys
+			// the scene uses, not by the entity count.
+			for (auto& kv : m_mapMeshInstance[i])
+			{
+				kv.second.clear();
+			}
+
 			m_ParticleList[i].clear();
 			m_CustomRenderList[i].clear();
 		}

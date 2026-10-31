@@ -120,4 +120,24 @@ namespace Engine
 	{
 		return BindableManager<T>::GetInst()->BindableManager<T>::CreateBindable<Args...>(strTag, args...);
 	}
+
+	// The cache is keyed by tag, so "everyone with this tag shares one
+	// instance" is the normal case and every call site wrote the same
+	// Find-then-Create-if-missing pair by hand. CreateBindable deliberately
+	// returns nullptr for a tag that already exists, which is what makes the
+	// pair necessary - and what makes forgetting the Find a silent nullptr.
+	//
+	// args are only used on the create path; a hit ignores them.
+	template <typename T, typename ...Args>
+	std::shared_ptr<T> StaticFindOrCreateBindable(const std::string& strTag, Args... args)
+	{
+		std::shared_ptr<T> pFound = StaticFindBindable<T>(strTag);
+
+		if (pFound)
+		{
+			return pFound;
+		}
+
+		return StaticCreateBindable<T>(strTag, args...);
+	}
 }

@@ -93,6 +93,7 @@ namespace Engine
 		bool	m_bEnable;
 		std::shared_ptr<class Mouse>	m_pMouse;
 		KEYINFO m_pMouseButton[static_cast<int>(MOUSE_TYPE::END)];
+		bool	m_bWheelConsumed;
 
 	public:
 		int GetMouseX()	const;
@@ -102,7 +103,15 @@ namespace Engine
 		const PKEYINFO FindKey(unsigned char iKey)	const;
 		int GetMouseDeltaX()	const;
 		int GetMouseDeltaY()	const;
+		// This frame's wheel delta, or 0 once something has consumed it.
 		int GetMouseDeltaZ()	const;
+		// Returns this frame's wheel delta and makes every later
+		// GetMouseDeltaZ in the same frame read 0. UI that owns the wheel
+		// under the cursor (ScrollView) takes it, so input read afterwards
+		// (a game camera's zoom) needs no hover check per widget.
+		// Only reads that come after the consume are hidden: scene objects
+		// update inside Scene::Update, before a derived scene's own body.
+		int ConsumeMouseDeltaZ();
 		bool IsMouseButtonDown(MOUSE_TYPE eType)	const;
 		bool IsMouseButtonPress(MOUSE_TYPE eType)	const;
 		bool IsMouseButtonUp(MOUSE_TYPE eType)	const;

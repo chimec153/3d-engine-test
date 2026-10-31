@@ -12,6 +12,22 @@ namespace Engine
 	{
 	private:
 		static Window* m_pInst;
+		static double  m_fPhaseMs;
+		static bool    m_bTickMask;
+
+	public:
+		// ---- Frame phase cost, and the switch that turns the tick masks
+		// off. The frame counter cannot answer "did that help": when the
+		// present is throttled, the wait lands in this process's CPU time
+		// and swamps the difference. This times Input..PreDraw only - the
+		// six walks over every object - and excludes Draw and Present.
+		//
+		// Smoothed 0.9 / 0.1 so one hitchy frame does not move it.
+		static double PhaseMs()                { return m_fPhaseMs; }
+		// false makes GameObject::NeedsPhase answer true for everything, so
+		// the same build can be measured both ways (like the cull switch).
+		static void SetTickMaskEnabled(bool b) { m_bTickMask = b; }
+		static bool IsTickMaskEnabled()        { return m_bTickMask; }
 
 	public:
 		static Window* GetInst()
@@ -46,6 +62,11 @@ namespace Engine
 		// ->Stop() / Resume() from callers.
 		int m_iWidth;
 		int m_iHeight;
+		bool m_bFullscreen;
+		// Set while SetDisplayMode is moving the window. WM_SIZE arrives in
+		// the middle of that, before the render targets have been rebuilt -
+		// the listeners are fired once at the end instead.
+		bool m_bApplyingMode;
 		bool bCursorEnable;
 		bool bLockRotate;
 		float m_fFixedTime;
@@ -65,6 +86,19 @@ namespace Engine
 
 		int RegisterResizeCallback(std::function<void(int iWidth, int iHeight)> cb);
 		void UnregisterResizeCallback(int iToken);
+
+		// Resolution and windowed/fullscreen in one call - the two travel
+		// together because either one rebuilds the swap chain. Fullscreen
+		// here is a borderless window filling the monitor, so iWidth /
+		// iHeight are ignored in that mode; windowed sizes are clamped to
+		// the monitor so the title bar can't end up off-screen.
+		//
+		// Rebuilds the back buffer (Graphics::Resize) and every screen-sized
+		// render target (RenderManager::Resize), then fires the resize
+		// callbacks once. Call it from Update (a UI click), never from
+		// inside a draw.
+		bool SetDisplayMode(int iWidth, int iHeight, bool bFullscreen);
+		bool IsFullscreen()	const;
 		std::shared_ptr<Timer> GetTimer()	const;
 		void CursorEnable();
 		void CursorDisable();
@@ -83,6 +117,8 @@ namespace Engine
 	private:
 		bool Create(const TCHAR* pTitle, const TCHAR* pClass, HINSTANCE hInst, int iWidth = 1280, int iHeight = 720);
 		int Register(const TCHAR* pClass, HINSTANCE hInst, WNDPROC proc);
+		// Fires every registered resize listener with the current size.
+		void NotifyResize();
 		bool Input(float fDeltaTime);
 		bool Update(float fDeltaTime);
 		void FixedUpdate(float fDeltaTime);

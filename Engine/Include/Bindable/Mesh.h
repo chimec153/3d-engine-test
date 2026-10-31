@@ -232,6 +232,76 @@ namespace Engine
                     container.m_vecCPUIndex[i][j] = static_cast<unsigned int>(vecIndex[i][j]);
                 }
             }
+
+            // Bounding sphere, for view-frustum culling.
+            //
+            // The file-loading path fits its own (principal-axis) after all
+            // containers exist; meshes built from vertices never got one, so
+            // everything out of MeshPresets / VoxelMesher / MeshLoader kept a
+            // (0,0,0,0) sphere and could not be culled at all.
+            //
+            // An axis-aligned fit is enough: a slightly larger sphere only
+            // makes culling slightly conservative, and it costs one pass over
+            // the vertices at load time. Guarded on the vertex type actually
+            // carrying a position, because CreateMesh is instantiated with
+            // vertex types that have no .pos.
+            if constexpr (requires (const T& v) { v.pos.x; })
+            {
+                if (!vecVertex.empty())
+                {
+                    Vector3 vLo = vecVertex[0].pos;
+                    Vector3 vHi = vecVertex[0].pos;
+
+                    for (const T& vert : vecVertex)
+                    {
+                        if (vert.pos.x < vLo.x) vLo.x = vert.pos.x;
+                        if (vert.pos.y < vLo.y) vLo.y = vert.pos.y;
+                        if (vert.pos.z < vLo.z) vLo.z = vert.pos.z;
+                        if (vert.pos.x > vHi.x) vHi.x = vert.pos.x;
+                        if (vert.pos.y > vHi.y) vHi.y = vert.pos.y;
+                        if (vert.pos.z > vHi.z) vHi.z = vert.pos.z;
+                    }
+
+                    const Vector3 vCenter((vLo.x + vHi.x) * 0.5f,
+                                          (vLo.y + vHi.y) * 0.5f,
+                                          (vLo.z + vHi.z) * 0.5f);
+                    const Vector3 vHalf(vHi.x - vCenter.x,
+                                        vHi.y - vCenter.y,
+                                        vHi.z - vCenter.z);
+                    const float fRadius = sqrtf(vHalf.x * vHalf.x
+                                              + vHalf.y * vHalf.y
+                                              + vHalf.z * vHalf.z);
+
+                    m_vBoundingSphereInfo = MergeSphere(
+                        m_vBoundingSphereInfo,
+                        Vector4(vCenter.x, vCenter.y, vCenter.z, fRadius));
+                }
+            }
+        }
+
+        // Smallest sphere containing both, so a mesh built container by
+        // container ends up with one sphere around all of them. A zero
+        // radius means "not set yet".
+        static Vector4 MergeSphere(const Vector4& a, const Vector4& b)
+        {
+            if (b.w <= 0.f) return a;
+            if (a.w <= 0.f) return b;
+
+            const float dx = b.x - a.x;
+            const float dy = b.y - a.y;
+            const float dz = b.z - a.z;
+            const float fDist = sqrtf(dx * dx + dy * dy + dz * dz);
+
+            if (fDist + b.w <= a.w) return a;   // b is inside a
+            if (fDist + a.w <= b.w) return b;   // a is inside b
+
+            const float fRadius = (fDist + a.w + b.w) * 0.5f;
+            const float fMove   = (fRadius - a.w) / fDist;
+
+            return Vector4(a.x + dx * fMove,
+                           a.y + dy * fMove,
+                           a.z + dz * fMove,
+                           fRadius);
         }
 
     public:

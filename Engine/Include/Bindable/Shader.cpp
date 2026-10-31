@@ -1,4 +1,5 @@
 #include "Shader.h"
+#include "../Core/Logger.h"
 #include "../Core/PathManager.h"
 #include "../Core/Window.h"
 
@@ -58,8 +59,7 @@ namespace Engine
 			// so guard the dereference.
 			const char* pMsg = pError ? static_cast<const char*>(pError->GetBufferPointer())
 			                          : "shader compile failed (no error blob)";
-			OutputDebugStringA(pMsg);
-			OutputDebugString(L"\n");
+			LOG_ERROR("SHADER", "compile failed: %s", pMsg);
 
 			if (pOutError) { *pOutError = pMsg; return false; }   // hot-reload: report, don't halt
 

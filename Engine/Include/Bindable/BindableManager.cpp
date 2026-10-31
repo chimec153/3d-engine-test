@@ -289,6 +289,8 @@ namespace Engine
 		CreateBindable("UIPS", TEXT("UI.fx"), "PS_UI");
 		CreateBindable("UIPSTint", TEXT("UI.fx"), "PS_UITint");
 		CreateBindable("UIPSInst", TEXT("UI.fx"), "PS_UIInst");
+		// 텍스처 없는 단색. UI/Panel 과 UI/Line 이 쓴다.
+		CreateBindable("UIPSSolid", TEXT("UI.fx"), "PS_UISolid");
 		// Laser beam: cross-section falloff + UV-scroll energy + soft-particle
 		// depth fade. Output is additive HDR (intensity > 1 feeds bloom).
 		CreateBindable("BeamPS", TEXT("Beam.fx"), "PS_Beam");

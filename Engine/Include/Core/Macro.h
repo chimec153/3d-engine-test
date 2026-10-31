@@ -129,6 +129,10 @@
 
 #define epsilon	0.0001
 #define FIXED_UPDATE_TIME	0.01666666f
+// Upper bound on catch-up steps in one frame. The accumulator is fed the
+// SCALED delta, so a 4x time scale queues 4x as many steps per frame; without
+// a cap a slow frame queues more steps, which slows the frame further.
+#define MAX_FIXED_UPDATE_STEP	8
 
 #define STANDARD_VS "anisotropic_microfacet VSNoSkin"
 #define STANDARD_ANIM_VS "anisotropic_microfacet VSSkin"

@@ -24,11 +24,11 @@ namespace Engine
     {
         DestroyThread();
 
-        m_hThread = (HANDLE)_beginthreadex(nullptr, 0, Thread::ThreadFunc, this, 0, &m_iThreadID);
-
         DestroyEvent();
 
         m_hEvent = CreateEvent(nullptr, false, false, nullptr);
+
+        m_hThread = (HANDLE)_beginthreadex(nullptr, 0, Thread::ThreadFunc, this, 0, &m_iThreadID);
 
         return true;
     }

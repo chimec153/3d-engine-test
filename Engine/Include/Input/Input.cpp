@@ -19,6 +19,7 @@ namespace Engine
 		, m_bEnable(true)
 		, m_pMouse(nullptr)
 		, m_pMouseButton()
+		, m_bWheelConsumed(false)
 	{
 		for (int i = 0; i < static_cast<int>(MOUSE_TYPE::END); ++i)
 		{
@@ -49,6 +50,9 @@ namespace Engine
 		{
 			pMouse->Acquire();
 		}
+
+		// A new wheel delta was just polled; nobody owns it yet.
+		m_bWheelConsumed = false;
 
 		if (FAILED(pKeyboardDevice->GetDeviceState(sizeof(tKeyData), tKeyData)))
 		{
@@ -162,7 +166,14 @@ namespace Engine
 
 	int CInput::GetMouseDeltaZ() const
 	{
-		return state.lZ * m_bEnable;
+		return m_bWheelConsumed ? 0 : state.lZ * m_bEnable;
+	}
+
+	int CInput::ConsumeMouseDeltaZ()
+	{
+		const int iDelta = GetMouseDeltaZ();
+		m_bWheelConsumed = true;
+		return iDelta;
 	}
 
 	bool CInput::IsMouseButtonDown(MOUSE_TYPE eType) const

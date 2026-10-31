@@ -21,12 +21,48 @@ namespace Engine
 		virtual ~MeshRendererComponent() override = default;
 
 	private:
+		// The owner's Transform, resolved once and remembered.
+		std::shared_ptr<class Transform> ResolveTransform() const;
+		// World-space bounding sphere against the frame's camera frustum.
+		bool ComputeInFrustum() const;
+
+		// Same resolution order as GetEffectiveMaterial, without the two
+		// shared_ptr copies. GetInstData runs once per instance per frame
+		// and those copies measured 3.2% of the frame in the profiler
+		// (GetOverrideMaterial's return plus GetEffectiveMaterial's).
+		//
+		// The mesh's own slot material is the one branch that hands back a
+		// temporary, so that branch parks it in pKeepAlive for the caller.
+		const class Material* EffectiveMaterialRaw(
+			int iContainerIdx, int iSubIdx,
+			std::shared_ptr<class Material>& pKeepAlive) const;
+
 		std::shared_ptr<class Mesh>                  m_pMesh;
 		std::shared_ptr<class VertexShader>          m_pVertexShader;
 		std::shared_ptr<class PixelShader>           m_pPixelShader;
 		std::shared_ptr<class Material>              m_pMaterial;
 		std::vector<std::shared_ptr<class Texture>>  m_vecTexture;
 		std::shared_ptr<class Animation>             m_pAnimation;
+
+		// The owner's Transform, remembered. GetComponent<T> is a linear
+		// search with a dynamic_pointer_cast per component and both
+		// GetInstData and the frustum test need the Transform once per
+		// frame, which is exactly the case GetComponent's own comment says
+		// to cache.
+		mutable std::weak_ptr<class Transform>       m_pInstTransform;
+
+		// 이 프레임의 Transform. PreDraw 가 한 번 잠가 풀어 여기 적어두고
+		// 프레임 내내 이것을 쓴다 — 잠그기(weak_ptr::lock)와 그때마다의
+		// shared_ptr 소멸이 프레임의 1.5% 였다 (프로파일).
+		//
+		// 프레임 동안 살아 있음이 보장되는 까닭: 오브젝트가 사라지는 것은
+		// Layer 의 단계 순회가 비활성 항목을 지울 때뿐이고, PreDraw 뒤에는
+		// Draw 밖에 남지 않는다. 프레임이 끝나면 다시 PreDraw 가 채운다.
+		mutable class Transform*                     m_pFrameTransform = nullptr;
+
+		// Was this renderer inside the camera frustum when PreDraw ran?
+		// Starts true: not knowing must never hide geometry.
+		bool                                         m_bInFrustum = true;
 
 		// Per-(container, sub) material overrides. Indexed as
 		// m_OverrideMaterials[containerIdx][subIdx]; a nullptr cell (or out of
@@ -70,6 +106,19 @@ namespace Engine
 
 		void SetMaterial(const std::shared_ptr<class Material>& p);
 		const std::shared_ptr<class Material>& GetMaterial() const;
+
+		// Wires the four bindables every solid-colour renderer needs:
+		// STANDARD_VS, the given pixel shader, STANDARD_INPUT_LAYOUT and
+		// STANDARD_TOPOLOGY. Placeholder / debug-body geometry sets exactly
+		// these and nothing else, so they belong in one call - the same
+		// reason MeshPresets exists for the mesh side.
+		void SetStandardPipeline(const std::string& strPixelShaderTag = STANDARD_SOLID_PS);
+
+		// Blanket material + slot-0 override in one call. The draw path
+		// resolves through GetEffectiveMaterial, so a caller that sets only
+		// one of the two gets a half-applied material - and every call site
+		// wanted both.
+		void SetMaterialWithOverride(const std::shared_ptr<class Material>& p);
 
 		// Per-slot override API. (containerIdx, subIdx) addresses the same
 		// slot model as Mesh's vecMaterial. SetOverrideMaterial(... nullptr)
@@ -141,6 +190,18 @@ namespace Engine
 		void DrawShadow();
 
 	public:
+		// Inside the camera frustum as of this frame's PreDraw. The colour
+		// passes skip renderers that are not; the shadow pass ignores this
+		// because off-screen geometry still casts into view.
+		bool IsInFrustum() const { return m_bInFrustum; }
+
+		// 그리기 직전에 카메라 상대 행렬을 채운다. 인스턴스 그리기는
+		// Transform::Bind 를 거치지 않으므로(인스턴스 버퍼로 바로 넣는다)
+		// 그쪽에서 이것을 불러야 한다 — 그림자 인스턴스 경로는 부르지
+		// 않는다. 그것이 화면 밖 오브젝트가 카메라 행렬을 치르지 않는
+		// 이유다 (Transform::EnsureCameraMatrices).
+		void EnsureDrawMatrices() const;
+
 		virtual void PreDraw(float fDeltaTime) override;
 		virtual std::shared_ptr<Component> Clone() override;
 	};

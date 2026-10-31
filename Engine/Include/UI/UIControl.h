@@ -138,10 +138,12 @@ namespace Engine
         // secondary action (e.g. a list cell's "delete") override it.
         virtual void OnRightMouseDown() {}
 
+    public:
         // True when the OS mouse position (window pixels) is within the
-        // current rect of the base Transform. Provided to subclasses
-        // that want to gate custom logic on hover (Button's click test
-        // delegates to this).
+        // current rect of the base Transform. Subclasses gate custom logic
+        // on hover with it (Button's click test delegates here), and owners
+        // of a widget ask it "is the cursor over you" instead of keeping a
+        // second copy of the rect they just pushed in.
         bool HitTestMousePx() const;
 
     private:

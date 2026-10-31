@@ -46,7 +46,11 @@ namespace Engine
 		// MAX_PATH). If pFilePath is a virtual path (starts with '/'),
 		// resolves via MountPointRegistry and ignores strPathKey. Otherwise
 		// concatenates FindPath(strPathKey) + pFilePath as legacy behavior.
-		void Resolve(const TCHAR* pFilePath, const std::string& strPathKey, TCHAR out[MAX_PATH]) const;
+		// bWarnIfMissing gates the debug "asset not found" probe. Pass false
+		// for a path that is being written (a save slot, a dump) or probed
+		// for existence - there, not existing is the normal case and the
+		// warning is noise rather than a content gap.
+		void Resolve(const TCHAR* pFilePath, const std::string& strPathKey, TCHAR out[MAX_PATH], bool bWarnIfMissing = true) const;
 		void ResolveMB(const char* pFilePath, const std::string& strPathKey, char out[MAX_PATH]) const;
 
 	};

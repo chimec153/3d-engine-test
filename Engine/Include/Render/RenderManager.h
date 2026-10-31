@@ -1,6 +1,7 @@
 #pragma once
 
 #include "../Core/Ptr.h"
+#include "Frustum.h"
 
 namespace Engine
 {
@@ -50,7 +51,13 @@ namespace Engine
 		// registered. When the conditions don't hold (per-instance
 		// Animation, decorator components like PaperBurn, missing Inst
 		// variants), the bucket is rendered as individual draws.
-		std::unordered_map<size_t, std::list<class std::shared_ptr<class MeshRendererComponent>>> m_mapMeshInstance[static_cast<int>(RENDER_LAYER::END)];
+		//
+		// 버킷이 vector 인 이유는 수명이 한 프레임이라서다. list 였을 때는
+		// 등록 한 번이 노드 하나를 새로 할당했고 Clear 가 그것을 전부
+		// 해제했다 — 렌더러 2,400 개 판에서 프레임마다 2,400 번의
+		// malloc/free 였고 프로파일에 3% 로 잡혔다. vector 를 비우기만 하면
+		// (Clear) 용량이 남아 다음 프레임은 할당이 없다.
+		std::unordered_map<size_t, std::vector<class std::shared_ptr<class MeshRendererComponent>>> m_mapMeshInstance[static_cast<int>(RENDER_LAYER::END)];
 
 		// Phase E5 — Decal Component registration path. Replaces the
 		// Drawable-subclass Decal that auto-registered into m_RenderList[DECAL].
@@ -80,6 +87,10 @@ namespace Engine
 		std::list<std::weak_ptr<class UIRenderer>> m_UIList;
 
 	private:
+		// Shared by Init and Resize - see RenderManager.cpp.
+		bool CreateScreenTargets();
+		void UpdateScreenConstants();
+
 		std::shared_ptr<class MRT> pMRT;
 		std::shared_ptr<class MRT> m_pDecalMRT;
 		// Unreal-style CustomDepth target. Depth-only MRT (no color RTs)
@@ -185,6 +196,33 @@ namespace Engine
 		// in Clear() so the contents reflect the current frame only.
 		std::vector<int> m_InstancedBucketCounts;
 
+		// ---- View-frustum culling --------------------------------------
+		//
+		// The camera frustum as it stood at the top of the frame
+		// (BeginCullFrame, called from Window::PreDraw before the scene
+		// registers anything). Every MeshRendererComponent::PreDraw tests
+		// its mesh's world bounding sphere against it and records the
+		// answer; the colour passes then skip what is off-screen.
+		//
+		// Registration itself is NOT skipped: RenderShadow walks the same
+		// buckets and needs casters that are behind the camera or off to
+		// the side, otherwise their shadows pop in and out at the screen
+		// edge. So the flag gates drawing, not bookkeeping.
+		Frustum m_CullFrustum;
+		bool    m_bFrustumCull = true;
+		int     m_iCullTested  = 0;   // spheres tested this frame
+		int     m_iCullSkipped = 0;   // ... of which fell outside
+
+		// Exponential moving averages (0.9 / 0.1) so a single hitchy frame
+		// does not swamp the reading.
+		double  m_fOpaqueMs = 0.0;
+		double  m_fShadowMs = 0.0;
+
+		int     m_iXformRebuildCur  = 0;
+		int     m_iXformRebuildLast = 0;
+		int     m_iCameraFillCur    = 0;
+		int     m_iCameraFillLast   = 0;
+
 #ifdef _DEBUG
 		// Debug wireframe overlay — each Collider's PreDraw pushes its edges
 		// (already in world space) into m_DebugLineVertices when the toggle
@@ -241,6 +279,45 @@ namespace Engine
 	public:
 		void AddLight(const std::shared_ptr<LightComponent>& pLight);
 		void AddMeshRenderer(const std::shared_ptr<class MeshRendererComponent>& pMR);
+
+		// ---- View-frustum culling --------------------------------------
+		//
+		// Snapshot the main camera's frustum and reset the tally. Called
+		// once per frame, before the scene's PreDraw walk.
+		void BeginCullFrame();
+		// Is this world-space sphere inside the snapshotted frustum? Counts
+		// the test, so call it once per renderer per frame. Everything
+		// passes when culling is off or the frustum is unset.
+		bool IsSphereVisible(const Vector3& vCenter, float fRadius);
+
+		void SetFrustumCull(bool bOn) { m_bFrustumCull = bOn; }
+		bool IsFrustumCull() const    { return m_bFrustumCull; }
+		int  GetCullTested() const    { return m_iCullTested; }
+		int  GetCullSkipped() const   { return m_iCullSkipped; }
+
+		// Smoothed wall-clock cost of the two passes that walk every
+		// registered MeshRenderer. Without them "culling helped" is not a
+		// checkable claim: the frame counter moves by less than its own
+		// resolution, because on this engine the frame is dominated by the
+		// per-object phase traversals rather than by drawing.
+		double GetOpaqueMs() const { return m_fOpaqueMs; }
+		double GetShadowMs() const { return m_fShadowMs; }
+
+		// How many Transforms rebuilt their world matrix in the PostUpdate
+		// that ran just before this frame's PreDraw. The counter lives here
+		// rather than in Transform because this is where the per-frame
+		// reset already happens, and it answers the question the profiler
+		// kept raising: PostUpdate is expensive in proportion to how many
+		// objects something dirtied, and a caller writing a value that did
+		// not change is indistinguishable from one that did.
+		void NoteTransformRebuild() { ++m_iXformRebuildCur; }
+		int  GetTransformRebuilds() const { return m_iXformRebuildLast; }
+
+		// 같은 프레임에 카메라 상대 행렬(WVP / WV)을 실제로 곱한 횟수.
+		// 그리는 오브젝트만 치르는지 확인하는 자리다 — 이 수가 씬의
+		// 오브젝트 수에 가까우면 지연 계산이 새고 있다는 뜻이다.
+		void NoteCameraMatrixFill() { ++m_iCameraFillCur; }
+		int  GetCameraMatrixFills() const { return m_iCameraFillLast; }
 		void AddDecalComponent(const std::shared_ptr<class Decal>& pDecal);
 		void AddParticle(const std::shared_ptr<class Particle>& pParticle);
 		// Phase E5 — generic Component render callback for the given layer.
@@ -285,6 +362,9 @@ namespace Engine
 
 	public:
 		bool Init();
+		// Rebuilds every window-sized target at the window's current size.
+		// Window::SetDisplayMode calls it after Graphics::Resize.
+		bool Resize();
 		void Update(float fDeltaTime);
 		void PreRender();
 		void Render();

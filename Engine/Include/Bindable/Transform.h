@@ -49,6 +49,20 @@ namespace Engine
         bool IsInheritParentRotation() const;
         const std::shared_ptr<class ConstantBuffer<_tagTransformBuffer>>& GetConstantBuffer()    const;
         const _tagTransformBuffer& GetBuffer()  const;
+        // 카메라 상대 행렬(matView / matProj / matWorldView /
+        // matWorldViewProject)을 지금 필요한 만큼만 채운다.
+        //
+        // PostUpdate 에서 미리 채우지 않는 이유: 그 값을 읽는 것은 색을
+        // 칠하는 패스뿐인데(그림자 VS 는 matLightWVP 만 쓴다 —
+        // Shadow.hlsl 의 VSInstShadow), PostUpdate 는 씬의 모든 트랜스폼을
+        // 돈다. 카메라가 한 칸 움직이면 2,400 개의 WVP 를 다시 곱하고 그
+        // 중 화면에 그려지는 것은 400 개 남짓이었다 (프로파일 3.4%).
+        //
+        // 부르는 곳은 둘이다: Bind() — 상수버퍼로 올리는 모든 경로가 여기를
+        // 지난다 — 와 인스턴스 그리기(TryRenderInstancedBucket). 그리지
+        // 않는 오브젝트는 이 계산을 아예 치르지 않는다.
+        void EnsureCameraMatrices();
+
         void SetCameraType(CAMERA_TYPE eType);
         CAMERA_TYPE GetCameraType() const;
 
@@ -72,6 +86,22 @@ namespace Engine
         bool m_bUpdatePosition;
         bool m_bUpdateScale;
         bool m_bInheritParentRotation;
+        // World matrix inputs changed (scale, joint, rotation-translation
+        // override). PostUpdate rebuilds m_matTransform only then - static
+        // objects such as terrain chunks or water strips never move, and
+        // there are thousands of them on a large map.
+        bool m_bUpdateWorld;
+        // 카메라 상대 행렬이 다시 필요한가. 월드가 바뀌면 세워지고,
+        // EnsureCameraMatrices 가 실제로 채울 때 내려간다.
+        bool m_bCameraMatDirty = true;
+        // The camera-relative and light-relative matrices depend on the
+        // camera / light as well as on this transform, so remember the
+        // view-projection each was last built with. A still camera over a
+        // still object means there is nothing to multiply.
+        Matrix m_matLastCameraVP;
+        Matrix m_matLastLightVP;
+        bool   m_bCameraVPValid;
+        bool   m_bLightVPValid;
 
     public:
         void SetX(float x);

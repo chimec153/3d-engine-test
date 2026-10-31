@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="utf-8"?>
+﻿<?xml version="1.0" encoding="utf-8"?>
 <Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <ItemGroup Label="ProjectConfigurations">
     <ProjectConfiguration Include="Debug|Win32">
@@ -191,6 +191,12 @@
     </PostBuildEvent>
   </ItemDefinitionGroup>
   <ItemGroup>
+    <ClCompile Include="Sprite2D\OrthoCamera2D.cpp">
+      <IncludeInUnityFile>false</IncludeInUnityFile>
+    </ClCompile>
+    <ClCompile Include="Sprite2D\SpriteBatch2D.cpp">
+      <IncludeInUnityFile>false</IncludeInUnityFile>
+    </ClCompile>
     <ClCompile Include="Animation\JointSocket.cpp" />
     <ClCompile Include="Animation\Notify.cpp" />
     <ClCompile Include="Animation\Sequence.cpp" />
@@ -246,6 +252,23 @@
     <ClCompile Include="Bindable\VertexBuffer.cpp" />
     <ClCompile Include="Bindable\VertexShader.cpp" />
     <ClCompile Include="Collision\Collision.cpp" />
+    <ClCompile Include="AI\BehaviorTree\BTCompositeNode.cpp" />
+    <ClCompile Include="AI\BehaviorTree\BTConfig.cpp" />
+    <ClCompile Include="AI\BehaviorTree\BTDecorator.cpp" />
+    <ClCompile Include="AI\BehaviorTree\BTNode.cpp" />
+    <ClCompile Include="AI\BehaviorTree\BTService.cpp" />
+    <ClCompile Include="AI\BehaviorTree\BTTaskNode.cpp" />
+    <ClCompile Include="AI\BehaviorTree\BehaviorTree.cpp" />
+    <ClCompile Include="AI\BehaviorTree\BehaviorTreeComponent.cpp" />
+    <ClCompile Include="AI\BehaviorTree\BlackboardComponent.cpp" />
+    <ClCompile Include="AI\BehaviorTree\BTNodeFactory.cpp" />
+    <ClCompile Include="AI\BehaviorTree\BTDebug.cpp" />
+    <ClCompile Include="AI\BehaviorTree\BTTask_Wait.cpp" />
+    <ClCompile Include="AI\BehaviorTree\BTDebugWindow.cpp" />
+    <ClCompile Include="AI\BehaviorTree\BTPropertyDialog.cpp" />
+    <ClCompile Include="AI\BehaviorTree\BTTreeEdit.cpp" />
+    <ClCompile Include="AI\BehaviorTree\BTTask_RunBehavior.cpp" />
+    <ClCompile Include="AI\BehaviorTree\BehaviorTreeManager.cpp" />
     <ClCompile Include="Component\Component.cpp" />
     <ClCompile Include="Component\MeshRendererComponent.cpp" />
     <ClCompile Include="Voxel\VoxelChunk.cpp" />
@@ -257,6 +280,10 @@
     <ClCompile Include="Core\MountPointRegistry.cpp" />
     <ClCompile Include="Core\ObjectFactory.cpp" />
     <ClCompile Include="Core\PathManager.cpp" />
+    <ClCompile Include="Core\Logger.cpp" />
+    <ClCompile Include="Core\DebugServer.cpp">
+      <IncludeInUnityFile>false</IncludeInUnityFile>
+    </ClCompile>
     <ClCompile Include="Core\Ref.cpp" />
     <ClCompile Include="Core\Timer.cpp" />
     <ClCompile Include="Core\TimerManager.cpp" />
@@ -280,6 +307,8 @@
     <ClCompile Include="Thread\Thread.cpp" />
     <ClCompile Include="Thread\ThreadManager.cpp" />
     <ClCompile Include="UI\Button.cpp" />
+    <ClCompile Include="UI\Line.cpp" />
+    <ClCompile Include="UI\Panel.cpp" />
     <ClCompile Include="UI\Frame.cpp" />
     <ClCompile Include="UI\Gauge.cpp" />
     <ClCompile Include="UI\EditBox.cpp" />
@@ -291,6 +320,10 @@
     <ClCompile Include="Vector3.cpp" />
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="Sprite2D\OrthoCamera2D.h" />
+    <ClInclude Include="Sprite2D\Sprite2DExport.h" />
+    <ClInclude Include="Sprite2D\SpriteBatch2D.h" />
+    <ClInclude Include="Sprite2D\SpriteDrawList.h" />
     <ClInclude Include="Animation\JointSocket.h" />
     <ClInclude Include="Animation\Notify.h" />
     <ClInclude Include="Animation\Sequence.h" />
@@ -348,6 +381,27 @@
     <ClInclude Include="Bindable\VertexBuffer.h" />
     <ClInclude Include="Bindable\VertexShader.h" />
     <ClInclude Include="Collision\Collision.h" />
+    <ClInclude Include="AI\BehaviorTree\BTCompositeNode.h" />
+    <ClInclude Include="AI\BehaviorTree\BTConfig.h" />
+    <ClInclude Include="AI\BehaviorTree\BTDecorator.h" />
+    <ClInclude Include="AI\BehaviorTree\BTNode.h" />
+    <ClInclude Include="AI\BehaviorTree\BTService.h" />
+    <ClInclude Include="AI\BehaviorTree\BTTaskNode.h" />
+    <ClInclude Include="AI\BehaviorTree\BTTypes.h" />
+    <ClInclude Include="AI\BehaviorTree\BehaviorTree.h" />
+    <ClInclude Include="AI\BehaviorTree\BehaviorTreeComponent.h" />
+    <ClInclude Include="AI\BehaviorTree\BehaviorTreeInstance.h" />
+    <ClInclude Include="AI\BehaviorTree\BlackboardComponent.h" />
+    <ClInclude Include="AI\BehaviorTree\BrainComponent.h" />
+    <ClInclude Include="AI\BehaviorTree\BTNodeFactory.h" />
+    <ClInclude Include="AI\BehaviorTree\BTDebug.h" />
+    <ClInclude Include="AI\BehaviorTree\BTTask_Wait.h" />
+    <ClInclude Include="AI\BehaviorTree\BTDebugWindow.h" />
+    <ClInclude Include="AI\BehaviorTree\BTNodeProperty.h" />
+    <ClInclude Include="AI\BehaviorTree\BTPropertyDialog.h" />
+    <ClInclude Include="AI\BehaviorTree\BTTreeEdit.h" />
+    <ClInclude Include="AI\BehaviorTree\BTTask_RunBehavior.h" />
+    <ClInclude Include="AI\BehaviorTree\BehaviorTreeManager.h" />
     <ClInclude Include="Component\Component.h" />
     <ClInclude Include="Component\MeshRendererComponent.h" />
     <ClInclude Include="Voxel\BlockType.h" />
@@ -359,8 +413,11 @@
     <ClInclude Include="Core\Graphics.h" />
     <ClInclude Include="Core\Macro.h" />
     <ClInclude Include="Core\MountPointRegistry.h" />
+    <ClInclude Include="Core\Noise.h" />
     <ClInclude Include="Core\ObjectFactory.h" />
     <ClInclude Include="Core\PathManager.h" />
+    <ClInclude Include="Core\Logger.h" />
+    <ClInclude Include="Core\DebugServer.h" />
     <ClInclude Include="Core\Ptr.h" />
     <ClInclude Include="Core\Ref.h" />
     <ClInclude Include="Core\Timer.h" />
@@ -390,6 +447,7 @@
     <ClInclude Include="Navigation\Recast\Recast.h" />
     <ClInclude Include="Navigation\Recast\RecastAlloc.h" />
     <ClInclude Include="Navigation\Recast\RecastAssert.h" />
+    <ClInclude Include="Render\Frustum.h" />
     <ClInclude Include="Render\MRT.h" />
     <ClInclude Include="Render\RenderManager.h" />
     <ClInclude Include="resource.h" />
@@ -408,6 +466,8 @@
     <ClInclude Include="Thread\ThreadManager.h" />
     <ClInclude Include="Types.h" />
     <ClInclude Include="UI\Button.h" />
+    <ClInclude Include="UI\Line.h" />
+    <ClInclude Include="UI\Panel.h" />
     <ClInclude Include="UI\Frame.h" />
     <ClInclude Include="UI\Gauge.h" />
     <ClInclude Include="UI\EditBox.h" />

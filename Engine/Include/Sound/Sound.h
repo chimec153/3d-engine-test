@@ -12,6 +12,7 @@ namespace Engine
 
 	private:
 		float m_fMin;
+		float m_fVolume;
 		float m_fMax;
 		FMOD_MODE m_b3D;
 		bool m_bLoop;
@@ -22,6 +23,18 @@ namespace Engine
 
 	public:
 		void Play();
+		// One-shot at a world position. Unlike Play, the channel is not
+		// stored: the caller fires and forgets, so several instances of
+		// the same Sound can be alive at once, each at its own place.
+		// Starts paused so the first mix block is not emitted at the
+		// origin before the position lands.
+		void PlayAt(const Vector3& vPos, const Vector3& vVel);
+		// Playback volume in [0,1]. Applies to every channel this Sound
+		// opens from now on, and to a looping channel already running --
+		// the background music has to follow the slider while it plays.
+		// One-shots already in flight keep the volume they started with.
+		void SetVolume(float fVolume);
+		float GetVolume() const { return m_fVolume; }
 		void Stop();
 		void Resume();
 		void Toggle();

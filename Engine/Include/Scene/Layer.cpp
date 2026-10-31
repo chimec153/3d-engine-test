@@ -2,6 +2,7 @@
 #include "../Component/Component.h"
 #include "../GameObject/GameObject.h"
 #include "../Core/PathManager.h"
+#include "../Core/Window.h"
 #include "../Scene/Scene.h"
 #include "../Thread/ThreadManager.h"
 #include "../Thread/LoadingThread.h"
@@ -80,10 +81,27 @@ namespace Engine
 	{
 		// Phase B.5 — shared lifecycle iteration over a typed list. Same
 		// active/enable filter pattern Bindable/Drawable use.
+		// uPhase is the TICK_PHASE bit this walk belongs to. Objects that did
+		// not claim it are still swept for removal (the erase below) but the
+		// callback - and with it the walk of their component list - is
+		// skipped.
 		template <typename ListT, typename Fn>
-		void ForEachActive(ListT& list, Fn fn)
+		void ForEachActive(ListT& list, unsigned uPhase, Fn fn)
 		{
-			for (auto iter = list.begin(); iter != list.end();)
+			// end() is hoisted on purpose. A checked iterator (debug builds
+			// default to _ITERATOR_DEBUG_LEVEL 2) registers itself in the
+			// container's iterator list under a global lock when it is
+			// constructed and unregisters when it dies, so calling end()
+			// once per element made iterator bookkeeping 64% of this
+			// traversal in the profiler — six phases x every object x every
+			// component, per frame.
+			//
+			// Safe for std::list: end() is a stable sentinel, so erase() and
+			// push_back() during the walk leave it valid (and appended
+			// elements are still visited, exactly as before).
+			const auto iterEnd = list.end();
+
+			for (auto iter = list.begin(); iter != iterEnd;)
 			{
 				if (!(*iter)->IsActive())
 				{
@@ -95,7 +113,13 @@ namespace Engine
 					++iter;
 					continue;
 				}
-				fn(*iter);
+				// Window::IsTickMaskEnabled is the A/B switch: off means
+				// every object takes part in every phase, the way it was
+				// before the masks existed.
+				if (!Window::IsTickMaskEnabled() || (*iter)->NeedsPhase(uPhase))
+				{
+					fn(*iter);
+				}
 				++iter;
 			}
 		}
@@ -103,7 +127,8 @@ namespace Engine
 
 	void Layer::Input(float fDeltaTime)
 	{
-		ForEachActive(m_GameObjectList, [&](const auto& p) { p->Input(fDeltaTime); });
+		ForEachActive(m_GameObjectList, TICK_INPUT,
+			[&](const auto& p) { p->Input(fDeltaTime); });
 	}
 
 	void Layer::Update(float fDeltaTime)
@@ -122,27 +147,32 @@ namespace Engine
 			}
 		}
 
-		ForEachActive(m_GameObjectList, [&](const auto& p) { p->Update(fDeltaTime); });
+		ForEachActive(m_GameObjectList, TICK_UPDATE,
+			[&](const auto& p) { p->Update(fDeltaTime); });
 	}
 
 	void Layer::FixedUpdate(float fDeltaTime)
 	{
-		ForEachActive(m_GameObjectList, [&](const auto& p) { p->FixedUpdate(fDeltaTime); });
+		ForEachActive(m_GameObjectList, TICK_FIXEDUPDATE,
+			[&](const auto& p) { p->FixedUpdate(fDeltaTime); });
 	}
 
 	void Layer::Collision(float fDeltaTime)
 	{
-		ForEachActive(m_GameObjectList, [&](const auto& p) { p->Collision(fDeltaTime); });
+		ForEachActive(m_GameObjectList, TICK_COLLISION,
+			[&](const auto& p) { p->Collision(fDeltaTime); });
 	}
 
 	void Layer::PostUpdate(float fDeltaTime)
 	{
-		ForEachActive(m_GameObjectList, [&](const auto& p) { p->PostUpdate(fDeltaTime); });
+		ForEachActive(m_GameObjectList, TICK_POSTUPDATE,
+			[&](const auto& p) { p->PostUpdate(fDeltaTime); });
 	}
 
 	void Layer::PreDraw(float fDeltaTime)
 	{
-		ForEachActive(m_GameObjectList, [&](const auto& p) { p->PreDraw(fDeltaTime); });
+		ForEachActive(m_GameObjectList, TICK_PREDRAW,
+			[&](const auto& p) { p->PreDraw(fDeltaTime); });
 	}
 
 	void Layer::Draw()

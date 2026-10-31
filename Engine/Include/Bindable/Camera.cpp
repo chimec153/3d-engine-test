@@ -21,6 +21,7 @@ namespace Engine
 		, m_fAngle(DegToRad(45.f))
 		, m_fRatio(Window::GetInst()->GetWidth() / static_cast<float>(Window::GetInst()->GetHeight()))
 		, m_fNear(0.5f)
+		, m_fOrthoSize(0.f)
 		, m_eCameraType(CAMERA_TYPE::NORMAL)
 		, m_bControl(true)
 	{
@@ -38,6 +39,7 @@ namespace Engine
 		, m_fAngle(cam.m_fAngle)
 		, m_fRatio(cam.m_fRatio)
 		, m_fNear(cam.m_fNear)
+		, m_fOrthoSize(cam.m_fOrthoSize)
 		, m_eCameraType(cam.m_eCameraType)
 	{
 	}
@@ -90,6 +92,13 @@ namespace Engine
 		//	-x	-y	-z	1		0	0	0	1		-X.P -Y.P -Z.P	1
 	}
 
+	void Camera::OnScreenResize()
+	{
+		m_fRatio = Window::GetInst()->GetWidth() / static_cast<float>(Window::GetInst()->GetHeight());
+
+		SetProjectType(m_eProjType);
+	}
+
 	const Matrix& Camera::GetInvView() const noexcept
 	{
 		return m_pTransform->GetTransformMatrix();
@@ -102,7 +111,18 @@ namespace Engine
 		switch (m_eProjType)
 		{
 		case Engine::Camera::PROJECT_TYPE::ORTHOGONAL:
-			m_matProj = Matrix::OthorGraphicLH(0.f, static_cast<float>(Window::GetInst()->GetWidth()), static_cast<float>(Window::GetInst()->GetHeight()), 0.f, 0.f, 5000.f);
+		{
+			// The origin is the centre of the screen. This used to be
+			// (0, W, H, 0), which put world (0,0) in the bottom-left corner
+			// and pinned one world unit to one pixel with no way to zoom.
+			// Now the vertical extent comes from GetOrthoSize and the width
+			// follows the aspect, so a resize changes how much is visible to
+			// the sides rather than how much is visible top to bottom.
+			const float fHalfH = GetOrthoSize() * 0.5f;
+			const float fHalfW = fHalfH * m_fRatio;
+
+			m_matProj = Matrix::OthorGraphicLH(-fHalfW, fHalfW, fHalfH, -fHalfH, 0.f, 5000.f);
+		}
 			break;
 		case Engine::Camera::PROJECT_TYPE::PERSPECTIVE:
 			// m_fAngle is the full vertical FOV (radians). PerspectiveFovLH
@@ -117,6 +137,28 @@ namespace Engine
 			assert(false);
 			break;
 		}
+	}
+
+	void Camera::SetOrthoSize(float fWorldHeight)
+	{
+		// Zero or less means "automatic". Storing a negative as-is would make
+		// halfH negative and flip the projection.
+		m_fOrthoSize = fWorldHeight > 0.f ? fWorldHeight : 0.f;
+
+		if (m_eProjType == PROJECT_TYPE::ORTHOGONAL)
+		{
+			SetProjectType(m_eProjType);
+		}
+	}
+
+	float Camera::GetOrthoSize() const noexcept
+	{
+		if (m_fOrthoSize > 0.f)
+		{
+			return m_fOrthoSize;
+		}
+
+		return static_cast<float>(Window::GetInst()->GetHeight());
 	}
 
 	bool Camera::Init()
@@ -158,10 +200,30 @@ namespace Engine
 
 		Vector3 vViewPos = {};
 
-		vViewPos.z = matProject[3][2] / -matProject[2][2];
+		if (m_eProjType == PROJECT_TYPE::ORTHOGONAL)
+		{
+			// Orthographic has no perspective divide. x/y invert the clip
+			// coordinate directly and do not depend on depth; z is the near
+			// plane.
+			//
+			//   ndc   = view * m00 + m30    ->  view   = (ndc - m30) / m00
+			//   ndc_z = view_z * m22 + m32  ->  view_z = -m32 / m22  (ndc_z = 0)
+			//
+			// Running the perspective form below on an orthographic matrix
+			// collapses everything: with near at 0, m32 is 0, so view_z comes
+			// out 0 and multiplying x/y by it zeroes those too. Every screen
+			// point would map to the camera position and picking would die.
+			vViewPos.x = (vCameraPos.x - matProject[3][0]) / matProject[0][0];
+			vViewPos.y = (vCameraPos.y - matProject[3][1]) / matProject[1][1];
+			vViewPos.z = -matProject[3][2] / matProject[2][2];
+		}
+		else
+		{
+			vViewPos.z = matProject[3][2] / -matProject[2][2];
 
-		vViewPos.x = vCameraPos.x / matProject[0][0] * vViewPos.z;
-		vViewPos.y = vCameraPos.y / matProject[1][1] * vViewPos.z;
+			vViewPos.x = vCameraPos.x / matProject[0][0] * vViewPos.z;
+			vViewPos.y = vCameraPos.y / matProject[1][1] * vViewPos.z;
+		}
 
 		// Reconstruct the world point from the camera's *live* position + basis
 		// instead of the cached rotation-translation matrix. SetPosition (the
@@ -320,10 +382,14 @@ namespace Engine
 
 	Vector3 Camera::ScreenPosToClipPos(const Vector2& vScreenPos) const
 	{
+		// The near plane is NDC z = 0 under orthographic. m_fNear is a
+		// perspective-only value and would be a meaningless depth here.
+		const float fClipZ = (m_eProjType == PROJECT_TYPE::ORTHOGONAL) ? 0.f : m_fNear;
+
 		return {
 		vScreenPos.x / Window::GetInst()->GetWidth() * 2.f - 1.f,
 		vScreenPos.y / Window::GetInst()->GetHeight() * 2.f - 1.f,
-		m_fNear
+		fClipZ
 		};
 	}
 

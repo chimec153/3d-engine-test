@@ -34,6 +34,14 @@ namespace Engine
 		bool CreateTexture(int iWidth, int iHeight, DXGI_FORMAT eFormat, int iMipLevels, int iArraySize, const D3D11_SUBRESOURCE_DATA* pData = nullptr, 
 			D3D11_CPU_ACCESS_FLAG eCpuFlag = static_cast<D3D11_CPU_ACCESS_FLAG>(0), D3D11_USAGE eUsage = D3D11_USAGE_DEFAULT, D3D11_BIND_FLAG eFlag = D3D11_BIND_SHADER_RESOURCE);
 		bool CreateShaderResourceView(DXGI_FORMAT eFormat, int iMipLevels, int iArraySize, D3D_SRV_DIMENSION eDimension = D3D11_SRV_DIMENSION_TEXTURE2D);
+		// Overwrites mip 0 from a CPU buffer. uRowPitch is the source stride
+		// in bytes. For a texture built with the CreateTexture defaults
+		// (DEFAULT usage, no CPU access) this is the only way to push new
+		// pixels, and it is the reason callers had to reach for the raw
+		// device context - a CPU-painted texture (minimap, debug overlay) is
+		// as much a Texture as a loaded PNG. Returns false when there is no
+		// texture yet or no device.
+		bool UpdatePixels(const void* pSrc, unsigned int uRowPitch);
 		bool CreateUnorderedAccessView(DXGI_FORMAT eFormat, D3D11_UAV_DIMENSION eDimension = D3D11_UAV_DIMENSION_TEXTURE2D);
 		CPtr<ID3D11ShaderResourceView> GetSRV()	const;
 		// Raw ID3D11Texture2D access for D2D/DXGI interop. Used by

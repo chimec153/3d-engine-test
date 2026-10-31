@@ -57,15 +57,6 @@ namespace Engine
 			return false;
 		}
 
-		CPtr<ID3D11Resource> pBackBuffer = nullptr;
-
-		pSwapChain->GetBuffer(0, __uuidof(ID3D11Resource), reinterpret_cast<void**>(&pBackBuffer));
-
-		if (FAILED(pDevice->CreateRenderTargetView(*pBackBuffer, nullptr, &pRenderTargetView)))
-		{
-			return false;
-		}
-
 		D3D11_DEPTH_STENCIL_DESC tDepthStencilDesc = {};
 
 		tDepthStencilDesc.DepthEnable = true;
@@ -83,6 +74,72 @@ namespace Engine
 		}
 
 		pDeviceContext->OMSetDepthStencilState(*pDepthStencilState, 0);
+
+		return CreateBackBufferViews(iWidth, iHeight);
+	}
+
+	// Rebuilds the swap chain at the new size. Only the back buffer and the
+	// depth buffer are handled here - every other screen-sized target lives
+	// in RenderManager, which Window::SetDisplayMode resizes right after.
+	bool Graphics::Resize(int iWidth, int iHeight)
+	{
+		if (!pSwapChain || !pDevice || !pDeviceContext)
+		{
+			return false;
+		}
+
+		if (iWidth <= 0 || iHeight <= 0)
+		{
+			return false;
+		}
+
+		// ResizeBuffers fails with DXGI_ERROR_INVALID_CALL while any
+		// reference to a swap-chain buffer is outstanding - the RTV and the
+		// output merger's own hold on it both count.
+		pDeviceContext->OMSetRenderTargets(0, nullptr, nullptr);
+
+		pRenderTargetView = nullptr;
+		pDepthStencilView = nullptr;
+
+		// The cache remembers SRV pointers that RenderManager is about to
+		// destroy and rebuild. A recycled address would let a later Bind()
+		// decide it is already bound and skip the real re-bind.
+		m_bindCache.Reset();
+
+		if (FAILED(pSwapChain->ResizeBuffers(0, static_cast<UINT>(iWidth),
+			static_cast<UINT>(iHeight), DXGI_FORMAT_UNKNOWN, 0)))
+		{
+			return false;
+		}
+
+		if (!CreateBackBufferViews(iWidth, iHeight))
+		{
+			return false;
+		}
+
+		// Every camera that matters is in here - Camera::SetCameraType
+		// registers itself on the way in.
+		for (int i = 0; i < static_cast<int>(CAMERA_TYPE::END); ++i)
+		{
+			if (pCamera[i])
+			{
+				pCamera[i]->OnScreenResize();
+			}
+		}
+
+		return true;
+	}
+
+	bool Graphics::CreateBackBufferViews(int iWidth, int iHeight)
+	{
+		CPtr<ID3D11Resource> pBackBuffer = nullptr;
+
+		pSwapChain->GetBuffer(0, __uuidof(ID3D11Resource), reinterpret_cast<void**>(&pBackBuffer));
+
+		if (FAILED(pDevice->CreateRenderTargetView(*pBackBuffer, nullptr, &pRenderTargetView)))
+		{
+			return false;
+		}
 
 		D3D11_TEXTURE2D_DESC tTextureDesc = {};
 
@@ -132,7 +189,7 @@ namespace Engine
 		float color[4] = { r,g,b,1.f };
 
 		pDeviceContext->ClearRenderTargetView(*pRenderTargetView, color);
-		pDeviceContext->ClearDepthStencilView(*pDepthStencilView, D3D11_CLEAR_DEPTH | D3D11_CLEAR_STENCIL, 0.f, 0);
+		pDeviceContext->ClearDepthStencilView(*pDepthStencilView, D3D11_CLEAR_DEPTH | D3D11_CLEAR_STENCIL, 1.f, 0);
 	}
 
 	void Graphics::SetRenderTarget()

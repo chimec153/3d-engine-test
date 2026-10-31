@@ -139,6 +139,16 @@ namespace Engine
 
 	void Component::Input(float fDeltaTime)
 	{
+		// Most components never get a child, and walking an empty
+		// std::list is not free in a debug build: begin()/end() build
+		// checked iterators that register with the container and
+		// unregister when destroyed. Every phase below does this once
+		// per component per frame, so on a 128x128 map (~2400 objects,
+		// six phases) it measured ~10% of the frame - all of it spent
+		// walking lists that are empty.
+		if (m_ChildList.empty())
+			return;
+
 		for (auto iter = m_ChildList.begin(); iter != m_ChildList.end();)
 		{
 			if (!(*iter)->IsActive())
@@ -158,6 +168,9 @@ namespace Engine
 
 	void Component::Update(float fDeltaTime)
 	{
+		if (m_ChildList.empty())
+			return;
+
 		for (auto iter = m_ChildList.begin(); iter != m_ChildList.end();)
 		{
 			if (!(*iter)->IsActive())
@@ -177,6 +190,9 @@ namespace Engine
 
 	void Component::FixedUpdate(float fDeltaTime)
 	{
+		if (m_ChildList.empty())
+			return;
+
 		for (auto iter = m_ChildList.begin(); iter != m_ChildList.end();)
 		{
 			if (!(*iter)->IsActive())
@@ -196,6 +212,9 @@ namespace Engine
 
 	void Component::Collision(float fDeltaTime)
 	{
+		if (m_ChildList.empty())
+			return;
+
 		for (auto iter = m_ChildList.begin(); iter != m_ChildList.end();)
 		{
 			if (!(*iter)->IsActive())
@@ -215,6 +234,9 @@ namespace Engine
 
 	void Component::PostUpdate(float fDeltaTime)
 	{
+		if (m_ChildList.empty())
+			return;
+
 		for (auto iter = m_ChildList.begin(); iter != m_ChildList.end();)
 		{
 			if (!(*iter)->IsActive())
@@ -234,6 +256,9 @@ namespace Engine
 
 	void Component::PreDraw(float fDeltaTime)
 	{
+		if (m_ChildList.empty())
+			return;
+
 		for (auto iter = m_ChildList.begin(); iter != m_ChildList.end();)
 		{
 			if (!(*iter)->IsActive())
