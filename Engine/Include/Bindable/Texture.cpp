@@ -205,6 +205,25 @@ namespace Engine
 		return true;
 	}
 
+	bool Texture::CreateFromImage(std::unique_ptr<DirectX::ScratchImage> pImage, const TCHAR* strFullPath)
+	{
+		if (!pImage)
+		{
+			return false;
+		}
+
+		_tcscpy_s(m_strFullPath, strFullPath);
+
+		m_pImage = std::move(pImage);
+
+		if (!CreateTexture(*m_pImage))
+		{
+			return false;
+		}
+
+		return CreateShaderResourceView(m_pImage->GetMetadata().format, static_cast<int>(m_pImage->GetMetadata().mipLevels), static_cast<int>(m_pImage->GetMetadata().arraySize), D3D11_SRV_DIMENSION_TEXTURE2D);
+	}
+
 	bool Texture::LoadTextureFromFullPath(const std::vector<const TCHAR*>& vecFileName)
 	{
 		std::vector<DirectX::Image> vecImage;

@@ -29,6 +29,10 @@ namespace Engine
 		bool LoadTexture(const TCHAR* pFileName, DirectX::ScratchImage& image);
 		bool LoadTextureFromFullPath(const TCHAR* pFileName, D3D11_CPU_ACCESS_FLAG eCpuFlag = static_cast<D3D11_CPU_ACCESS_FLAG>(0), D3D11_USAGE eUsage = D3D11_USAGE_DEFAULT);
 		bool LoadTextureFromFullPath(const std::vector<const TCHAR*>& pFileName);
+		// LoadTextureFromFullPath without the decode: takes an image already decoded with LoadTexture
+		// (decoding is the slow part and needs no device, so callers can run it on worker threads).
+		// Keeps the image (GetImage) and the path exactly like LoadTextureFromFullPath does.
+		bool CreateFromImage(std::unique_ptr<DirectX::ScratchImage> pImage, const TCHAR* pFullPath);
 		bool CreateTexture(const std::vector<DirectX::ScratchImage*>& image, D3D11_CPU_ACCESS_FLAG eCpuFlag = static_cast<D3D11_CPU_ACCESS_FLAG>(0), D3D11_USAGE eUsage = D3D11_USAGE_DEFAULT);
 		bool CreateTexture(const DirectX::ScratchImage& image, D3D11_CPU_ACCESS_FLAG eCpuFlag = static_cast<D3D11_CPU_ACCESS_FLAG>(0), D3D11_USAGE eUsage = D3D11_USAGE_DEFAULT);
 		bool CreateTexture(int iWidth, int iHeight, DXGI_FORMAT eFormat, int iMipLevels, int iArraySize, const D3D11_SUBRESOURCE_DATA* pData = nullptr, 
