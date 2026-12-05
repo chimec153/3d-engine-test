@@ -74,6 +74,7 @@ namespace Engine
 		std::shared_ptr<class Camera> pCamera[static_cast<int>(CAMERA_TYPE::END)];
 		std::shared_ptr<class LightComponent> pLight;
 		BindCache m_bindCache;
+		UINT m_iSyncInterval = 0;	// Present sync interval: 0 = no vsync, 1 = vsync
 
 		// Back-buffer RTV + depth buffer/DSV + viewport, shared by Init and
 		// Resize so the two can't drift apart.
@@ -85,6 +86,7 @@ namespace Engine
 		// first, then RenderManager::Resize, then the resize callbacks.
 		bool Resize(int iWidth, int iHeight);
 		void EndScene();
+		void SetVSync(bool bOn) { m_iSyncInterval = bOn ? 1u : 0u; }
 		void Clear(float r, float g, float b);
 		void SetRenderTarget();
 		void Update(float fDeltaTime);

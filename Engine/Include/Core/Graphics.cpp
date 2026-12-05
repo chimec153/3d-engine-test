@@ -181,7 +181,7 @@ namespace Engine
 
 	void Graphics::EndScene()
 	{
-		pSwapChain->Present(0u, 0u);
+		pSwapChain->Present(m_iSyncInterval, 0u);
 	}
 
 	void Graphics::Clear(float r, float g, float b)
