@@ -127,7 +127,8 @@
 #define ALPHA_LAYER		"AlphaLayer"
 #define UI_LAYER		"UILayer"
 
-#define epsilon	0.0001
+// 매크로가 아니라 상수 - 매크로였을 때 <random> 이 끌어오는 표준 헤더의 numeric_limits::epsilon() 을 바꿔 써서 빌드가 깨졌다.
+inline constexpr double epsilon = 0.0001;
 #define FIXED_UPDATE_TIME	0.01666666f
 // Upper bound on catch-up steps in one frame. The accumulator is fed the
 // SCALED delta, so a 4x time scale queues 4x as many steps per frame; without
