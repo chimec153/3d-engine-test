@@ -290,7 +290,7 @@ namespace Engine
 		{
 			float fDeter = Determinant();
 
-			Matrix matInv;
+			_tagMatrix matInv;	// the Matrix typedef comes after this definition; clang does not see it here
 
 			for (int i = 0; i < iSize; ++i)
 			{

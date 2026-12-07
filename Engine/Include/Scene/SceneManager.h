@@ -2,6 +2,7 @@
 
 #include "../Core/Window.h"
 #include "Layer.h"
+#include "Scene.h"	// CreateScene deletes a Scene*; deleting an incomplete type skips the destructor (clang rejects it)
 
 namespace Engine
 {

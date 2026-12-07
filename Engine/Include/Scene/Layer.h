@@ -2,8 +2,8 @@
 
 #include "../Core/Ref.h"
 
-template <typename T>
-class std::shared_ptr;
+#include <memory>
+
 namespace Engine
 {
     class ENGINE_DLL Layer :

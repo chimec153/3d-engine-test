@@ -3,6 +3,10 @@
 #include "BindableManager.h"
 namespace Engine
 {
+    // BindableManager.h includes this file before declaring the template, so declare it here (clang rejects the friend otherwise).
+    template <typename T>
+    class BindableManager;
+
     class ENGINE_DLL RasterizerState :
         public Bindable
     {

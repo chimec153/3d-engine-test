@@ -131,7 +131,7 @@ namespace Engine
 			float cy = cosf(z * 0.5f);
 			float sy = sinf(z * 0.5f);
 
-			Vector4 q;
+			_tagVector4 q;	// the Vector4 typedef comes after this definition; clang does not see it here
 			q.w = cr * cp * cy + sr * sp * sy;
 			q.x = sr * cp * cy - cr * sp * sy;
 			q.y = cr * sp * cy + sr * cp * sy;
