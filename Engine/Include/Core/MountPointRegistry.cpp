@@ -11,6 +11,16 @@ namespace Engine
         return map;
     }
 
+    // Mount names and file paths are ASCII-only; wider chars are cut, same as the old implicit conversion.
+    static std::string NarrowAscii(const std::wstring& w)
+    {
+        std::string s;
+        s.reserve(w.size());
+        for (wchar_t c : w)
+            s += static_cast<char>(c);
+        return s;
+    }
+
     void MountPointRegistry::Mount(const std::string& mountName, const std::wstring& fsRoot)
     {
         MountMap()[mountName] = fsRoot;
@@ -72,7 +82,7 @@ namespace Engine
     std::wstring MountPointRegistry::Resolve(const std::wstring& virtualPath)
     {
         // narrow then resolve — fine since mount keys are ASCII-only.
-        std::string narrow(virtualPath.begin(), virtualPath.end());
+        std::string narrow = NarrowAscii(virtualPath);
         return Resolve(narrow);
     }
 
@@ -81,6 +91,6 @@ namespace Engine
         std::wstring w = Resolve(virtualPath);
         if (w.empty()) return {};
         // Narrow back; ASCII-only assumption.
-        return std::string(w.begin(), w.end());
+        return NarrowAscii(w);
     }
 }
