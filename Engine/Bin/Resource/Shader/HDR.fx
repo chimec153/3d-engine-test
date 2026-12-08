@@ -1,5 +1,8 @@
 #include "shared.hlsl"
 
+// 컴퓨트 셰이더 전용이라 shared.hlsl 이 아니라 여기 둔다 - 거기 두면 버텍스·픽셀 셰이더마다 X3579.
+groupshared float SharedPositions[1024];
+
 float DownScale4x4(uint2 curPixel, uint groupThreadId)
 {
     float avgLum = 0.0;

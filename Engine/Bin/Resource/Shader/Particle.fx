@@ -180,7 +180,7 @@ void Blur(uint3 iDispatchThreadId : SV_DispatchThreadID)
 {    
     int iPixelIndex = iDispatchThreadId.x + iDispatchThreadId.y * g_vDownScaleResolution.x * 4;
     
-    if (iPixelIndex >= g_vDownScaleResolution.x * g_vDownScaleResolution.y * 16)
+    if ((uint)iPixelIndex >= g_vDownScaleResolution.x * g_vDownScaleResolution.y * 16)
     {
         return;
     }
@@ -193,8 +193,8 @@ void Blur(uint3 iDispatchThreadId : SV_DispatchThreadID)
     {
         for (int j = -2; j <= 2;++j)
         {
-            if(uv.x + i < 0 || uv.x + i >= g_vDownScaleResolution.x * 4 ||
-                uv.y + j < 0 || uv.y + j >= g_vDownScaleResolution.y * 4)
+            if(uv.x + i < 0 || (uint)(uv.x + i) >= g_vDownScaleResolution.x * 4 ||
+                uv.y + j < 0 || (uint)(uv.y + j) >= g_vDownScaleResolution.y * 4)
             {
                 continue;
             }

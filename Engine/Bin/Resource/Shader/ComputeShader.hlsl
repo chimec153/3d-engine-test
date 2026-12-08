@@ -18,12 +18,15 @@ float4 Slerp(float4 p0, float4 p1, float t)
     
     float sin_theta_t = sin(theta * t);
     
-    if (abs(sin_theta) <= 0.00001f)
+    // 조건을 이 방향으로 둬야 sin_theta 가 NaN(Dot 이 1 을 살짝 넘을 때)이면 예전처럼 p0 가 나온다.
+    float4 result = p0;
+    
+    if (abs(sin_theta) > 0.00001f)
     {
-        return p0;
+        result = (sin_theta_1_t * p0 + sin_theta_t * p1) / sin_theta;
     }
     
-    return (sin_theta_1_t * p0 + sin_theta_t * p1) / sin_theta;
+    return result;
 
 }
 

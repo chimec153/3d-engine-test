@@ -471,8 +471,6 @@ sampler g_sLinear : register(s1);
 sampler g_sAnisotropic : register(s2);
 SamplerComparisonState g_sShadow : register(s3);
 
-groupshared float SharedPositions[1024];
-
 static const float4 LUM_FACTOR = float4(0.299, 0.587, 0.114, 0);
 
 float4 GetLightAtt(float3 vPointToLight)
