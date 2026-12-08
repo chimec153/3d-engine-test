@@ -626,6 +626,9 @@
     <ClInclude Include="Scene\SceneManager.h">
       <Filter>08. Scene</Filter>
     </ClInclude>
+    <ClInclude Include="Scene\SubsystemCollection.h">
+      <Filter>08. Scene</Filter>
+    </ClInclude>
     <ClInclude Include="Bindable\RasterizerState.h">
       <Filter>04. Bindable\07. RenderState</Filter>
     </ClInclude>

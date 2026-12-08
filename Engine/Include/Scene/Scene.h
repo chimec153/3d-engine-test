@@ -2,6 +2,7 @@
 
 #include "../Core/Ptr.h"
 #include "Layer.h"
+#include "SubsystemCollection.h"
 
 namespace Engine
 {
@@ -13,12 +14,17 @@ namespace Engine
 
 	private:
 		std::list<std::shared_ptr<class Layer>>	m_LayerList;
+		SubsystemCollection	m_SubsystemCollection;
 
 	public:
 		void AddLayer(const std::string& strTag, int iZOrder = 0);
 		void AddLayer(std::shared_ptr<Layer> pLayer);
 		std::shared_ptr<class Layer> FindLayer(const std::string& strTag)	const;
 		const std::list<std::shared_ptr<class Layer>>& GetLayerList() const { return m_LayerList; }
+
+		// 이 씬에 붙은 게임 객체(SubsystemCollection.h).
+		template <typename T> T* GetSubsystem() const { return m_SubsystemCollection.GetSubsystem<T>(); }
+		template <typename T> std::shared_ptr<T> GetOrAddSubsystem() { return m_SubsystemCollection.GetOrAddSubsystem<T>(); }
 
 	public:
 		// Phase E7 — CreateDrawable<T> and CreateComponent<T> removed. All
