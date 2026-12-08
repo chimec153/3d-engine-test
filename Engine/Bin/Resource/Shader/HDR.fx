@@ -268,7 +268,7 @@ float4 FinalPassPS(VS_HDR_OUTPUT input) :   SV_TARGET
     float2 warpUV = ApplyShockwave(input.uv.xy);
     float3 color = HDRTexture.Sample(g_sLinear, warpUV).xyz;
     
-    float depth = g_DepthTexture0.Sample(g_sPoint, input.uv.xy);
+    float depth = g_DepthTexture0.Sample(g_sPoint, input.uv.xy).x;
     
     if(depth < 1.0)
     {

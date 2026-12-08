@@ -2,7 +2,7 @@
 
 VSOut VS(VSIn input)
 {
-    VSOut output;
+    VSOut output = (VSOut)0;
     
     output.pos = mul(float4(input.pos, 1.f), g_matTransform);
     output.view = mul(input.pos, (float3x3) g_matWorldView);
@@ -19,7 +19,7 @@ VSOut VS(VSIn input)
 
 VSOut VS_NoSkin(VSStandardIn input)
 {
-    VSOut output;
+    VSOut output = (VSOut)0;
     
     output.pos = mul(float4(input.pos, 1.f), g_matTransform);
     output.view = mul(input.pos, (float3x3) g_matWorldView);
@@ -36,7 +36,7 @@ VSOut VS_NoSkin(VSStandardIn input)
 
 VSInstOut VS_NoSkinInst(VSStandardInstIn input)
 {
-    VSInstOut output;
+    VSInstOut output = (VSInstOut)0;
     
     output.pos = mul(float4(input.pos, 1.f), input.WVP);
     output.view = mul(input.pos, (float3x3) input.WV);
@@ -58,7 +58,7 @@ VSInstOut VS_NoSkinInst(VSStandardInstIn input)
 
 VS_Terrain_Out VS_Terrain(VSStandardIn input)
 {
-    VS_Terrain_Out output;
+    VS_Terrain_Out output = (VS_Terrain_Out)0;
     
     float3 pos = input.pos;
     
@@ -113,7 +113,7 @@ VS_Terrain_Out VS_Terrain(VSStandardIn input)
 
 VSOut VS_Skin(VSStandardIn input)
 {
-    VSOut output;
+    VSOut output = (VSOut)0;
     
     float4 pos = 0.f;
     float3 normal = 0.f;
@@ -153,7 +153,7 @@ VSOut VS_Skin(VSStandardIn input)
 
 VSInstOut VS_SkinInst(VSStandardInstIn input, uint iInstId : SV_InstanceID)
 {
-    VSInstOut output;
+    VSInstOut output = (VSInstOut)0;
     
     float4 pos = 0.f;
     float3 normal = 0.f;
@@ -805,7 +805,7 @@ VSMultiOut DS_PointLight(HS_CONSTANT_DATA_OUTPUT input, float2 uv : SV_DomainLoc
 
 VSInstOut VSInst(VSInstIn input)
 {
-    VSInstOut output;
+    VSInstOut output = (VSInstOut)0;
     
     output.pos = mul(float4(input.pos, 1.f), input.matWVP);
     output.uv = input.uv;

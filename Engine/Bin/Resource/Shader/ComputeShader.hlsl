@@ -108,7 +108,7 @@ void Sequence(uint3 DTid : SV_DispatchThreadID)
 [numthreads(32, 32, 1)]
 void SequenceInst(uint3 DTid : SV_DispatchThreadID)
 {
-    if (DTid.x >= g_pBone[0].g_iBoneMaxJoint)
+    if (DTid.x >= (uint)g_pBone[0].g_iBoneMaxJoint)
     {
         return;
     }
@@ -196,11 +196,11 @@ void PostProcess(uint3 DTid : SV_DispatchThreadID)
 [numthreads(32,32,1)]
 void CS_FLUID(uint3 iDispatchThreadID   :   SV_DispatchThreadID)
 {
-    if (g_iFluidWidth <= iDispatchThreadID.x)
+    if ((uint)g_iFluidWidth <= iDispatchThreadID.x)
     {
         return;
     }
-    else if (iDispatchThreadID.x == 0 || iDispatchThreadID.x == g_iFluidWidth - 1)
+    else if (iDispatchThreadID.x == 0 || iDispatchThreadID.x == (uint)(g_iFluidWidth - 1))
     {
         int index = iDispatchThreadID.x + iDispatchThreadID.y * g_iFluidWidth;
         

@@ -50,7 +50,7 @@ float2 GetDecalUV(float2 uv, matrix matInvWorldView)
 
     viewpos.xy *= viewpos.z;
 
-    float3 localpos = mul(float4(viewpos, 1.f), matInvWorldView);
+    float3 localpos = mul(float4(viewpos, 1.f), matInvWorldView).xyz;
 
     float2 decal_uv = localpos.xz + 0.5f;
     clip(decal_uv);
@@ -118,7 +118,7 @@ float2 FloorDecalUV(float2 screen_uv)
     viewpos.y /= g_matProj[1][1];
     viewpos.xy *= viewpos.z;
 
-    float3 localpos = mul(float4(viewpos, 1.f), g_matInvWorldView);
+    float3 localpos = mul(float4(viewpos, 1.f), g_matInvWorldView).xyz;
 
     float2 decal_uv = localpos.xz + 0.5f;
     clip(decal_uv);

@@ -22,7 +22,7 @@ VSOutTexture VS(VSInTexture input)
 	output.pos = mul(float4(input.pos , 1.f), g_matTransform);
     output.uv = input.uv;
     output.normal = mul(input.normal, (float3x3) g_matWorldView);
-    output.viewpos = mul(float4(input.pos, 1.f), g_matWorldView);
+    output.viewpos = mul(float4(input.pos, 1.f), g_matWorldView).xyz;
 
 	return output;
 }

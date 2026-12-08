@@ -39,7 +39,7 @@ VSOutBasic main(VSInBasic input)
 {
     VSOutBasic output = (VSOutBasic) 0;
 
-    output.viewpos = mul(float4(input.pos, 1.f), g_matWorldView);
+    output.viewpos = mul(float4(input.pos, 1.f), g_matWorldView).xyz;
     output.pos = mul(float4(input.pos, 1.f), g_matTransform);
     output.normal = mul(input.normal, (float3x3) g_matWorldView);
 
@@ -50,7 +50,7 @@ VSOut_Color VS_Cone(VSIn_Color input)
 {
     VSOut_Color output = (VSOut_Color) 0;
 
-    output.viewpos = mul(float4(input.pos, 1.f), g_matWorldView);
+    output.viewpos = mul(float4(input.pos, 1.f), g_matWorldView).xyz;
     output.pos = mul(float4(input.pos, 1.f), g_matTransform);
     output.normal = mul(input.normal, (float3x3) g_matWorldView);
     output.color = input.color;
@@ -70,7 +70,7 @@ VSOut VS_FLUID(VSStandardIn input, uint i : SV_VertexID)
     float4 pos = float4(input.pos.x, g_vecCurrentHeightField[i], input.pos.z, 1.f);
     
     output.pos = mul(pos, g_matTransform);
-    output.view = mul(pos, g_matWorldView);
+    output.view = mul(pos, g_matWorldView).xyz;
     output.clip = output.pos;
     
     float3 tangent = normalize(float3(2 * g_fFluidDist, 0.f, g_vecCurrentHeightField[i + 1] - g_vecCurrentHeightField[i - 1]));
