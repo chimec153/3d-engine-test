@@ -81,6 +81,7 @@ namespace Engine
         const std::vector<SpriteDraw>& Draws() const { return m_vecDraws; }
 
     private:
+        #pragma warning(suppress : 4251) // DLL 과 쓰는 쪽이 같은 툴셋·CRT 로 빌드된다. 엔진의 나머지는 fbxarch.h 가 4251 을 꺼 둔다
         std::vector<SpriteDraw> m_vecDraws;
     };
 }

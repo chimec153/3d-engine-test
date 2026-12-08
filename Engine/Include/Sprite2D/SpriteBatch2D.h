@@ -68,6 +68,7 @@ namespace Engine
         ID3D11SamplerState*      m_pSampler = nullptr;
 
         size_t m_iMaxQuads = 0;
+        #pragma warning(suppress : 4251) // SpriteDrawList.h 와 같은 까닭
         std::vector<Vertex> m_vecVertices;
         size_t m_iLastBatches = 0;
         size_t m_iLastQuads = 0;
