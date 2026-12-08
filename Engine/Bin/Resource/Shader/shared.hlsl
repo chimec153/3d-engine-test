@@ -312,6 +312,7 @@ cbuffer Particle : register(b7)
     float3 g_vParticleMaxVelocity;
     int g_iParticleFrameWidth;
     int g_iParticleFrameHeight;
+    int g_iParticleUseSpeed;
 }
 
 cbuffer Global : register(b8)

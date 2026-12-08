@@ -413,6 +413,7 @@ namespace Engine
 		Vector3 vMaxVelocity;
 		int		iFrameWidth;
 		int		iFrameHeight;
+		int		iUseSpeed;	// 0: velocity is direction only (normalized, old behaviour), 1: its length is the start speed (unit/s). Fits the tail padding, size unchanged
 
 		_tagParticleCBuffer(int iCount) :
 			vStartColor()
@@ -430,6 +431,7 @@ namespace Engine
 			, vMaxVelocity()
 			, iFrameWidth(1)
 			, iFrameHeight(1)
+			, iUseSpeed(0)
 		{
 		}
 	}PARTICLECBUFFER, * PPARTICLECBUFFER;

@@ -71,6 +71,11 @@ void CS_PARTICLE(uint3 iDispatchThreadID : SV_DispatchThreadID, uint3 iGroupID :
                 {
                     g_vecParticleInfo[iDispatchThreadID.x].speed = float3(0.f, 0.f, 0.f);
                 }
+                else if (g_iParticleUseSpeed != 0)
+                {
+                    // SetUseSpeed(true): keep the velocity length as the start speed (fast effects such as bursting debris).
+                    g_vecParticleInfo[iDispatchThreadID.x].speed = vSpeed;
+                }
                 else
                 {
                     g_vecParticleInfo[iDispatchThreadID.x].speed = normalize(vSpeed);

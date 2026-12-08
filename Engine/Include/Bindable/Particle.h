@@ -58,6 +58,8 @@ namespace Engine
         void SetFrameWidth(int iWidth);
         void SetFrameHeight(int iHeight);
         void SetMaxVelocity(const Vector3& vMaxVelocity);
+        // true: the length of velocity~maxVelocity is the start speed (unit/s). Default false keeps the old direction-only spawn (1 unit/s).
+        void SetUseSpeed(bool bUse) { m_tCBuffer.iUseSpeed = bUse ? 1 : 0; }
         void StopEmit();
         void ResumeEmit();
         void AddEmitCount(int iCount);

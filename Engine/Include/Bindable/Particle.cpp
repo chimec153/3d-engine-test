@@ -258,11 +258,16 @@ namespace Engine
 		fwrite(&m_fEmitMaxTime, 4, 1, pFile);
 	}
 
+	// iUseSpeed sits in the struct's tail padding - a size change would break saved files and the shader cbuffer.
+	static_assert(sizeof(PARTICLECBUFFER) == 144, "PARTICLECBUFFER size changed");
+
 	void Particle::Load(FILE* pFile)
 	{
 		__super::Load(pFile);
 
 		fread(&m_tCBuffer, sizeof(PARTICLECBUFFER), 1, pFile);
+		// In older files iUseSpeed was tail padding (garbage) - don't trust it, keep the old behaviour.
+		m_tCBuffer.iUseSpeed = 0;
 		fread(&m_fElapsedTime, 4, 1, pFile);
 		fread(&m_fEmitMaxTime, 4, 1, pFile);
 
