@@ -227,12 +227,12 @@ namespace Engine
 
 	}Vector3, * PVector3;
 
-	Vector3 operator*(float f, const Vector3& v)
+	inline Vector3 operator*(float f, const Vector3& v)
 	{
 		return { f * v.x ,f * v.y, f * v.z };
 	}
 
-	Vector3 operator/(float f, const Vector3& v)
+	inline Vector3 operator/(float f, const Vector3& v)
 	{
 		return _tagVector3{ f / v.x, f / v.y, f / v.z };
 	}

@@ -449,7 +449,7 @@ namespace Engine
 
 
 
-	_tagVector3 operator*(const _tagVector3& _v, const Matrix& mat)
+	inline _tagVector3 operator*(const _tagVector3& _v, const Matrix& mat)
 	{
 		return
 		{

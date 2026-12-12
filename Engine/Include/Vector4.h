@@ -155,7 +155,7 @@ namespace Engine
 		}
 	}Vector4, * PVector4;
 
-	Vector4 operator*(float f, const Vector4& v)
+	inline Vector4 operator*(float f, const Vector4& v)
 	{
 		return { f * v.x, f * v.y, f * v.z, f * v.w };
 	}
