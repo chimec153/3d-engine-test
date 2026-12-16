@@ -117,6 +117,18 @@ namespace Engine
 		bool IsMouseButtonUp(MOUSE_TYPE eType)	const;
 		void Disable();
 		void Enable();
+		// Scripted input (the game's -script test runs). While on, Update reads
+		// these values instead of the devices and the OS cursor, and ignores
+		// Disable (an inactive window) - the run needs no focus, and the real
+		// mouse and keyboard cannot leak into it. The state is file-static in
+		// Input.cpp, not members: GetInst is inline, so each exe allocates
+		// CInput with its own sizeof, and a new member would break exes built
+		// against the old header.
+		void SetScripted(bool bOn);
+		bool IsScripted() const;
+		// Client-area pixels.
+		void SetScriptedMouse(int iX, int iY, bool bLeft, bool bRight);
+		void SetScriptedKey(unsigned char iDikKey, bool bDown);
 		bool CreateAction(const std::string& strAction, unsigned char iKey);
 		void AddAction(const std::string& strAction, KEY_STATE eState, void(*pFunc)(float));
 

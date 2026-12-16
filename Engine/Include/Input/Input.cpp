@@ -6,6 +6,20 @@
 
 namespace Engine
 {
+	namespace
+	{
+		// SetScripted's state. See Input.h for why it is not a member.
+		struct InputScripted
+		{
+			bool bOn = false;
+			int iX = 0;
+			int iY = 0;
+			bool abButtons[2] = {};
+			char acKeys[256] = {};
+		};
+		InputScripted g_tInputScripted;
+	}
+
 	CInput* CInput::m_pInst = nullptr;
 
 	CInput::CInput() :
@@ -46,6 +60,21 @@ namespace Engine
 
 	void CInput::Update(float fDeltaTime)
 	{
+		if (g_tInputScripted.bOn)
+		{
+			// No device and no OS cursor: no motion, no wheel, only the scripted state.
+			state = {};
+			state.rgbButtons[0] = g_tInputScripted.abButtons[0] ? 0x80 : 0;
+			state.rgbButtons[1] = g_tInputScripted.abButtons[1] ? 0x80 : 0;
+			std::copy(std::begin(g_tInputScripted.acKeys), std::end(g_tInputScripted.acKeys), std::begin(tKeyData));
+			m_bWheelConsumed = false;
+			UpdateKey();
+			UpdateMouse();
+			UpdateActions(fDeltaTime);
+			m_tMousePos = { g_tInputScripted.iX, g_tInputScripted.iY };
+			return;
+		}
+
 		if (FAILED(pMouse->GetDeviceState(sizeof(DIMOUSESTATE), &state)))
 		{
 			pMouse->Acquire();
@@ -214,6 +243,30 @@ namespace Engine
 		m_bEnable = true;
 	}
 
+	void CInput::SetScripted(bool bOn)
+	{
+		g_tInputScripted = {};
+		g_tInputScripted.bOn = bOn;
+	}
+
+	bool CInput::IsScripted() const
+	{
+		return g_tInputScripted.bOn;
+	}
+
+	void CInput::SetScriptedMouse(int iX, int iY, bool bLeft, bool bRight)
+	{
+		g_tInputScripted.iX = iX;
+		g_tInputScripted.iY = iY;
+		g_tInputScripted.abButtons[0] = bLeft;
+		g_tInputScripted.abButtons[1] = bRight;
+	}
+
+	void CInput::SetScriptedKey(unsigned char iDikKey, bool bDown)
+	{
+		g_tInputScripted.acKeys[iDikKey] = bDown ? static_cast<char>(0x80) : 0;
+	}
+
 	int CInput::GetMouseDeltaY() const
 	{
 		return state.lY;
@@ -226,7 +279,7 @@ namespace Engine
 
 		for (; iter != iterEnd; ++iter)
 		{
-			if (tKeyData[(*iter)->iKey] && m_bEnable)
+			if (tKeyData[(*iter)->iKey] && (m_bEnable || g_tInputScripted.bOn))
 			{
 				if (!(*iter)->bDown && !(*iter)->bPressed)
 				{
@@ -263,7 +316,7 @@ namespace Engine
 	{
 		for (int i = 0; i < static_cast<int>(MOUSE_TYPE::END); ++i)
 		{
-			if (state.rgbButtons[m_pMouseButton[i].iKey] && m_bEnable)
+			if (state.rgbButtons[m_pMouseButton[i].iKey] && (m_bEnable || g_tInputScripted.bOn))
 			{
 				if (!m_pMouseButton[i].bDown && !m_pMouseButton[i].bPressed)
 				{
