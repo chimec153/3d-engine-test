@@ -216,7 +216,7 @@ namespace Engine
         const int stepY = (d.y > 0.f) ? 1 : ((d.y < 0.f) ? -1 : 0);
         const int stepZ = (d.z > 0.f) ? 1 : ((d.z < 0.f) ? -1 : 0);
 
-        const float INF = std::numeric_limits<float>::infinity();
+        constexpr float INF = std::numeric_limits<float>::infinity();
 
         auto tToBoundary = [](float o, float d, int step) -> float
         {
