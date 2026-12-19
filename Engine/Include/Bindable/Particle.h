@@ -72,6 +72,10 @@ namespace Engine
         // except the emit interval. Inline — no DLL ABI impact.
         const PARTICLECBUFFER& GetCBuffer() const { return m_tCBuffer; }
         float GetEmitTime() const { return m_fEmitMaxTime; }
+        // The per-particle GPU buffer (PARTICLE x iMaxParticleCount) for readers
+        // that work on particles after the simulation - e.g. a game compute pass
+        // that finds where rain drops land. Read-only use; the CS owns writes.
+        std::shared_ptr<class StructuredBuffer> GetBuffer() const { return m_pBuffer; }
 
         void SetRenderLayer(RENDER_LAYER eLayer) { m_eRenderLayer = eLayer; }
         RENDER_LAYER GetRenderLayer() const { return m_eRenderLayer; }
