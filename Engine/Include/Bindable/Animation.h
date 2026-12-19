@@ -10,6 +10,16 @@ namespace Engine
 
     class Drawable;
 
+    // Animation::EvaluatePose 의 동작 하나 - 무엇을(strSequence) 몇 초에(fTime) 얼마나(fWeight).
+    // 덧붙이는 층이면 strReference 의 첫 프레임과의 차이를 더한다(그 동작이 바탕 자세에서 얼마나 움직였나).
+    struct POSECLIP
+    {
+        std::string strSequence;
+        float fTime = 0.f;
+        float fWeight = 1.f;
+        std::string strReference;
+    };
+
     // Phase E3 — Animation migrated from Bindable to Component. Animation
     // is fundamentally a CPU sequencer that drives a compute-shader skinning
     // pass. Bind/PostBind are NOT virtual overrides anymore (Component has
@@ -118,6 +128,12 @@ namespace Engine
         std::shared_ptr<class Notify> AddNotify(const std::string& strSeq, const std::string& strNotify, float fTime);
         void SetAdditiveSequence(const std::string& strSequence);
         const PSEQUENCEINFO FindSeuqence(const std::string& strSeq) const;
+        // CPU 자세 - 최종 행렬(행벡터, 역바인드 x 자세 = 꼭짓점을 바인드 자리에서 지금 자리로)을 관절마다 vecOut 에.
+        // tMain 을 고르고, pFrom 이 있으면 그 자세로 fWeight 만큼 섞고(아무 때에서나 넘어가기), pLayers 의 층마다 (그 동작 - 기준 첫 프레임) x fWeight 를 더한다.
+        // 재생 시각·섞기는 부르는 쪽 것이라 이 Animation 의 지금 동작·시간·GPU 버퍼를 안 건드린다 - 한 Animation(같은 뼈대·동작)을 여러 몸이 같이 쓴다.
+        // 없는 동작은 바인드 자세(Skeleton 의 matBone).
+        void EvaluatePose(const POSECLIP& tMain, const POSECLIP* pFrom, const POSECLIP* pLayers, int iLayers, std::vector<Matrix>& vecOut) const;
+        float GetSequenceSeconds(const std::string& strSeq) const; // 그 동작 길이(Sequence::GetMaxTime), 없으면 0
         void SetFinalBuffer();
 
     private:

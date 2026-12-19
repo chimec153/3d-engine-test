@@ -121,6 +121,13 @@ namespace Engine
 		const SKELETON& GetSkeleton(int iIndex = 0) const;
 		bool LoadOBJ(const TCHAR* pFileName, const std::string& strPathKey);
 
+		// 동작 FBX 하나를 읽어 vecBones 이름 뼈마다 프레임별 전역 변환(EvaluateGlobalTransform - pre-rotation·피벗·커브 없는 채널을 FBX 가 푼다)을 굽는다.
+		// 장면은 Y 위·오른손으로 맞춘다. 테이크는 strTake 이름, 없으면 마지막 것. 프레임 = ceil(길이 x dFps), f 번째 = 시작 + f / dFps 초,
+		// dTime = (f + 1) / dFps(Sequence 길이가 프레임 수 / dFps 가 되게). 장면에 없는 이름은 키가 빈다. iBoneIndex = vecBones 자리.
+		// 장치를 안 쓰므로 작업 스레드에서 불러도 된다(FBX 읽기는 안에서 하나씩).
+		static bool LoadGlobalClip(const std::string& strPath, const std::string& strTake, const std::vector<std::string>& vecBones, double dFps,
+			std::vector<FBXBONEKEYFRAME>& vecOut, std::string& outError);
+
 	private:
 		fbxsdk::FbxAMatrix GetTransform(fbxsdk::FbxNode* pMesh);
 		void LoadScene(fbxsdk::FbxNode* pNode = nullptr);

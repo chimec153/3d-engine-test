@@ -44,6 +44,11 @@ const std::string& Engine::Notify::GetTag() const
 	return m_strTag;
 }
 
+float Engine::Notify::GetTime() const
+{
+	return m_fTime;
+}
+
 void Engine::Notify::Clear()
 {
 	m_bCalled = false;

@@ -23,6 +23,11 @@ namespace Engine
 		m_matJoint = Matrix::Scaling(m_vScale) * Matrix::RotationXYZ(m_vRotation) * Matrix::TranslateFromVector(m_vPosition);
 	}
 
+	Matrix JointSocket::GetSocketMatrix(const Matrix& matJoint) const
+	{
+		return Matrix::Scaling(m_vScale) * Matrix::RotationXYZ(m_vRotation) * Matrix::TranslateFromVector(m_vPosition) * matJoint;
+	}
+
 	int JointSocket::GetParentIndex() const
 	{
 		return m_iParentIndex;

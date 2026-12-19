@@ -27,6 +27,8 @@ namespace Engine
         void UpdateJointMatrix();
         int GetParentIndex()    const;
         const Matrix& GetJoint()    const;
+        // 관절 행렬(행벡터, 그 관절의 지금 변환)에 소켓의 크기·회전·위치를 건 행렬. GPU 되읽기·각도 풀기 없이 CPU 자세(Animation::EvaluatePose)에 붙일 때.
+        Matrix GetSocketMatrix(const Matrix& matJoint) const;
         void SetTransformTarget(std::shared_ptr<class Transform> pTransform);
         void SetScale(const Vector3& vScale);
         void SetScale(float x, float y, float z);

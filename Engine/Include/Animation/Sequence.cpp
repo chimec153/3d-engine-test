@@ -130,6 +130,93 @@ namespace Engine
 		return true;
 	}
 
+	void Sequence::SampleGlobal(float fTime, std::vector<Matrix>& vecOut) const
+	{
+		vecOut.clear();
+
+		if (m_vecInfo.empty() || m_iMaxFrame <= 0)
+		{
+			return;
+		}
+
+		// 프레임에 딱 맞는 때가 반올림으로 앞 프레임이 되지 않게 1e-3 프레임 더한다
+		const float fFrame = fMaxTime > 0.f ? (std::max)(fTime, 0.f) / fMaxTime * static_cast<float>(m_iMaxFrame) + 1e-3f : 0.f;
+		int iFrame = static_cast<int>(fFrame);
+		float fFrac = fFrame - static_cast<float>(iFrame);
+		int iNext = 0;
+
+		if (m_bLoop)
+		{
+			iFrame %= m_iMaxFrame;
+			iNext = (iFrame + 1) % m_iMaxFrame;
+		}
+		else
+		{
+			if (iFrame + 1 >= m_iMaxFrame)
+			{
+				iFrame = m_iMaxFrame - 1;
+				fFrac = 0.f;
+			}
+			iNext = (std::min)(iFrame + 1, m_iMaxFrame - 1);
+		}
+
+		const std::vector<JOINT>& vecJoint = m_vecInfo[0]->vecJoint;
+		vecOut.resize(vecJoint.size(), Matrix(DirectX::XMMatrixIdentity()));
+
+		for (size_t j = 0; j < vecJoint.size(); ++j)
+		{
+			const std::vector<JOINTFRAME>& vecFrame = vecJoint[j].vecFrame;
+
+			if (vecFrame.size() <= static_cast<size_t>(iNext) || vecFrame.size() <= static_cast<size_t>(iFrame))
+			{
+				continue;
+			}
+
+			const JOINTFRAME& a = vecFrame[iFrame];
+			const JOINTFRAME& b = vecFrame[iNext];
+			// 회전은 짧은 쪽으로 slerp - 이웃 키가 같은 회전을 부호만 뒤집어(q, -q) 가지면 그대로 섞을 때 먼 길로 돈다
+			double adA[4] = { a.vQueternion.x, a.vQueternion.y, a.vQueternion.z, a.vQueternion.w };
+			double adB[4] = { b.vQueternion.x, b.vQueternion.y, b.vQueternion.z, b.vQueternion.w };
+			const double d = fFrac;
+			double dDot = adA[0] * adB[0] + adA[1] * adB[1] + adA[2] * adB[2] + adA[3] * adB[3];
+
+			if (dDot < 0.0)
+			{
+				dDot = -dDot;
+
+				for (double& v : adB)
+				{
+					v = -v;
+				}
+			}
+
+			double dWa = 1.0 - d, dWb = d;
+
+			if (dDot < 0.9995)
+			{
+				const double dAngle = std::acos(dDot), dSin = std::sin(dAngle);
+				dWa = std::sin((1.0 - d) * dAngle) / dSin;
+				dWb = std::sin(d * dAngle) / dSin;
+			}
+
+			fbxsdk::FbxQuaternion qMix(adA[0] * dWa + adB[0] * dWb, adA[1] * dWa + adB[1] * dWb, adA[2] * dWa + adB[2] * dWb, adA[3] * dWa + adB[3] * dWb);
+			qMix.Normalize();
+			fbxsdk::FbxAMatrix m;
+			// 키는 FbxAMatrix::GetT/GetQ/GetS 로 풀었다(SetSequance) - 같은 FBX 셈으로 되짚어 축·부호 규칙이 어긋나지 않게 한다
+			m.SetTQS(fbxsdk::FbxVector4(a.vPos.x + (b.vPos.x - a.vPos.x) * d, a.vPos.y + (b.vPos.y - a.vPos.y) * d, a.vPos.z + (b.vPos.z - a.vPos.z) * d),
+				qMix,
+				fbxsdk::FbxVector4(a.vScale.x + (b.vScale.x - a.vScale.x) * d, a.vScale.y + (b.vScale.y - a.vScale.y) * d, a.vScale.z + (b.vScale.z - a.vScale.z) * d));
+
+			for (int r = 0; r < 4; ++r)
+			{
+				for (int c = 0; c < 4; ++c)
+				{
+					vecOut[j].ff[r][c] = static_cast<float>(m.Get(r, c));
+				}
+			}
+		}
+	}
+
 	void Sequence::UseRootMotion()
 	{
 		m_bRootMotion = true;

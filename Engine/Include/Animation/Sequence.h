@@ -78,6 +78,10 @@ namespace Engine
         const std::vector<float>& GetBlendPalette() const;
         void SetBlendFactor(int iJoint, float fBlendFactor);
         const BONEINFO& GetBoneInfo()   const;
+        // CPU 에서 fTime 초의 관절 전역 행렬(행벡터 S·R·T, 키와 같은 자리). 길이 = GetMaxTime(), 프레임 = fTime / 길이 x 프레임 수.
+        // 반복이면 마지막 프레임 다음이 처음, 아니면 끝에서 멈춘다. 위치·크기는 곧게, 회전은 slerp. 공유 상태(GPU 상수)를 건드리지 않아
+        // 여러 몸이 같은 Sequence 를 동시에 써도 된다. 키가 없는 관절은 단위 행렬.
+        void SampleGlobal(float fTime, std::vector<Matrix>& vecOut) const;
 
     public:
         void Update(float fDeltaTime, int iSlot = 31, int iIndex = 0);

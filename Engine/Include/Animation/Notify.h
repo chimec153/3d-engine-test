@@ -31,6 +31,7 @@ namespace Engine
 		void SetCallBack(void(*pFunc)(int, float, Bindable*));
 		void SetOwner(Bindable* pOwner);
 		const std::string& GetTag()	const;
+		float GetTime()	const; // SetTime 의 초(-1 이면 프레임으로 정한 알림)
 
 	public:
 		void Clear();

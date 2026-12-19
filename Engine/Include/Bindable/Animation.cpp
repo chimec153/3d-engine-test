@@ -1007,6 +1007,82 @@ namespace Engine
 			m_pAdditiveSequence->fTime = 0.f;
 		}
 	}
+	void Animation::EvaluatePose(const POSECLIP& tMain, const POSECLIP* pFrom, const POSECLIP* pLayers, int iLayers, std::vector<Matrix>& vecOut) const
+	{
+		vecOut.clear();
+
+		if (!m_pSkeleton)
+		{
+			return;
+		}
+
+		const std::vector<PBONE>& vecBone = m_pSkeleton->GetBones();
+		std::vector<Matrix> vecPose;
+
+		const auto fnFinal = [&](const std::string& strSeq, float fTime, std::vector<Matrix>& vecFinal)
+		{
+			vecPose.clear();
+			const PSEQUENCEINFO pInfo = FindSeuqence(strSeq);
+
+			if (pInfo && pInfo->pSequence)
+			{
+				pInfo->pSequence->SampleGlobal(fTime, vecPose);
+			}
+
+			vecFinal.resize(vecBone.size());
+
+			for (size_t j = 0; j < vecBone.size(); ++j)
+			{
+				vecFinal[j] = vecBone[j]->matInvBindPose * (j < vecPose.size() ? vecPose[j] : vecBone[j]->matBone);
+			}
+		};
+
+		fnFinal(tMain.strSequence, tMain.fTime, vecOut);
+
+		std::vector<Matrix> vecOther, vecBase;
+
+		if (pFrom && pFrom->fWeight > 0.f)
+		{
+			fnFinal(pFrom->strSequence, pFrom->fTime, vecOther);
+			const float w = (std::min)(pFrom->fWeight, 1.f);
+
+			for (size_t j = 0; j < vecOut.size(); ++j)
+			{
+				for (int i = 0; i < 16; ++i)
+				{
+					vecOut[j].f[i] += (vecOther[j].f[i] - vecOut[j].f[i]) * w;
+				}
+			}
+		}
+
+		for (int l = 0; pLayers && l < iLayers; ++l)
+		{
+			const POSECLIP& tLayer = pLayers[l];
+
+			if (tLayer.fWeight <= 0.f || !FindSeuqence(tLayer.strSequence))
+			{
+				continue;
+			}
+
+			fnFinal(tLayer.strSequence, tLayer.fTime, vecOther);
+			fnFinal(tLayer.strReference, 0.f, vecBase);
+
+			for (size_t j = 0; j < vecOut.size(); ++j)
+			{
+				for (int i = 0; i < 16; ++i)
+				{
+					vecOut[j].f[i] += tLayer.fWeight * (vecOther[j].f[i] - vecBase[j].f[i]);
+				}
+			}
+		}
+	}
+
+	float Animation::GetSequenceSeconds(const std::string& strSeq) const
+	{
+		const PSEQUENCEINFO pInfo = FindSeuqence(strSeq);
+		return pInfo && pInfo->pSequence ? pInfo->pSequence->GetMaxTime() : 0.f;
+	}
+
 	const Animation::PSEQUENCEINFO Animation::FindSeuqence(const std::string& strSeq) const
 	{
 		std::unordered_map<std::string, PSEQUENCEINFO>::const_iterator iter = m_mapSequence.find(strSeq);

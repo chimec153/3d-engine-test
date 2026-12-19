@@ -3,6 +3,7 @@
 #include "../Core/PathManager.h"
 #include "../Vector4.h"
 #include "MeshUtils.h"
+#include <mutex>
 
 namespace Engine
 {
@@ -25,6 +26,99 @@ namespace Engine
 		{
 			m_pManager->Destroy();
 		}
+	}
+
+	bool FbxLoader::LoadGlobalClip(const std::string& strPath, const std::string& strTake, const std::vector<std::string>& vecBones, double dFps,
+		std::vector<FBXBONEKEYFRAME>& vecOut, std::string& outError)
+	{
+		static std::mutex s_Mutex;
+		std::lock_guard<std::mutex> tLock(s_Mutex);
+
+		vecOut.clear();
+		fbxsdk::FbxManager* pManager = fbxsdk::FbxManager::Create();
+
+		if (!pManager)
+		{
+			outError = "FbxManager";
+			return false;
+		}
+
+		pManager->SetIOSettings(fbxsdk::FbxIOSettings::Create(pManager, IOSROOT));
+		fbxsdk::FbxImporter* pImporter = fbxsdk::FbxImporter::Create(pManager, "");
+		fbxsdk::FbxScene* pScene = fbxsdk::FbxScene::Create(pManager, "");
+		const bool bOk = pImporter->Initialize(strPath.c_str(), -1, pManager->GetIOSettings()) && pImporter->Import(pScene);
+
+		if (!bOk)
+		{
+			outError = strPath + " - " + pImporter->GetStatus().GetErrorString();
+		}
+
+		pImporter->Destroy();
+
+		fbxsdk::FbxAnimStack* pStack = nullptr;
+
+		if (bOk)
+		{
+			fbxsdk::FbxAxisSystem(fbxsdk::FbxAxisSystem::eYAxis, fbxsdk::FbxAxisSystem::eParityOdd, fbxsdk::FbxAxisSystem::eRightHanded).ConvertScene(pScene);
+			const int iStacks = pScene->GetSrcObjectCount<fbxsdk::FbxAnimStack>();
+
+			for (int s = 0; s < iStacks && !pStack; ++s)
+			{
+				if (strTake == pScene->GetSrcObject<fbxsdk::FbxAnimStack>(s)->GetName())
+				{
+					pStack = pScene->GetSrcObject<fbxsdk::FbxAnimStack>(s);
+				}
+			}
+
+			if (!pStack && iStacks > 0)
+			{
+				pStack = pScene->GetSrcObject<fbxsdk::FbxAnimStack>(iStacks - 1);
+			}
+
+			if (!pStack)
+			{
+				outError = strPath + " - 테이크가 없다";
+			}
+		}
+
+		if (pStack)
+		{
+			pScene->SetCurrentAnimationStack(pStack);
+			const fbxsdk::FbxTimeSpan tSpan = pStack->GetLocalTimeSpan();
+			const unsigned uFrames = (std::max)(1u, static_cast<unsigned>(std::ceil(tSpan.GetDuration().GetSecondDouble() * dFps)));
+			vecOut.resize(vecBones.size());
+			std::vector<fbxsdk::FbxNode*> vecNode(vecBones.size(), nullptr);
+
+			for (size_t b = 0; b < vecBones.size(); ++b)
+			{
+				vecOut[b].iBoneIndex = static_cast<int>(b);
+				vecNode[b] = pScene->FindNodeByName(vecBones[b].c_str());
+
+				if (vecNode[b])
+				{
+					vecOut[b].vecKeyFrame.resize(uFrames);
+				}
+			}
+
+			// 프레임마다 모든 뼈를 잰다 - FBX 평가기는 같은 때의 부모 결과를 다시 쓴다(뼈마다 모든 때를 돌면 몇 배 느리다)
+			for (unsigned f = 0; f < uFrames; ++f)
+			{
+				fbxsdk::FbxTime tTime;
+				tTime.SetSecondDouble(tSpan.GetStart().GetSecondDouble() + static_cast<double>(f) / dFps);
+
+				for (size_t b = 0; b < vecBones.size(); ++b)
+				{
+					if (vecNode[b])
+					{
+						vecOut[b].vecKeyFrame[f].matTransform = vecNode[b]->EvaluateGlobalTransform(tTime);
+						vecOut[b].vecKeyFrame[f].dTime = static_cast<double>(f + 1) / dFps;
+					}
+				}
+			}
+		}
+
+		pManager->Destroy();
+		return pStack != nullptr;
 	}
 
 	bool FbxLoader::Init()
