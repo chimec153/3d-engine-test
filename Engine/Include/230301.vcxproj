@@ -74,7 +74,13 @@
   <ImportGroup Label="PropertySheets" Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
     <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
   </ImportGroup>
-  <PropertyGroup Label="UserMacros" />
+  <!-- FBX SDK: 환경변수 FBX_SDK_DIR(SDK 루트)이 있으면 그것을, 없으면 예전 개발 기계의 경로를 쓴다. -->
+  <PropertyGroup Label="UserMacros">
+    <FbxSdkRoot Condition="'$(FBX_SDK_DIR)' != ''">$(FBX_SDK_DIR)</FbxSdkRoot>
+    <FbxSdkRoot Condition="'$(FBX_SDK_DIR)' == ''">D:\03. program\FBX\2020.3.9</FbxSdkRoot>
+    <FbxSdkLib Condition="'$(FBX_SDK_DIR)' != ''">$(FBX_SDK_DIR)\lib\x64</FbxSdkLib>
+    <FbxSdkLib Condition="'$(FBX_SDK_DIR)' == ''">C:\Program Files\Autodesk\FBX\FBX SDK\2020.0.1\lib\vs2017\x64</FbxSdkLib>
+  </PropertyGroup>
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">
     <LinkIncremental>true</LinkIncremental>
     <OutDir>../Bin/</OutDir>
@@ -95,14 +101,14 @@
     <IntDir>../BinObj/</IntDir>
     <TargetName>$(ProjectName)_Debug</TargetName>
     <IncludePath>$(IncludePath)</IncludePath>
-    <LibraryPath>C:\Program Files\Autodesk\FBX\FBX SDK\2020.0.1\lib\vs2017\x64\debug;$(LibraryPath)</LibraryPath>
+    <LibraryPath>$(FbxSdkLib)\debug;$(LibraryPath)</LibraryPath>
   </PropertyGroup>
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
     <LinkIncremental>false</LinkIncremental>
     <OutDir>../Bin/</OutDir>
     <IntDir>../BinObj/</IntDir>
     <IncludePath>$(IncludePath)</IncludePath>
-    <LibraryPath>C:\Program Files\Autodesk\FBX\FBX SDK\2020.0.1\lib\vs2017\x64\release;$(LibraryPath)</LibraryPath>
+    <LibraryPath>$(FbxSdkLib)\release;$(LibraryPath)</LibraryPath>
   </PropertyGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">
     <ClCompile>
@@ -111,7 +117,7 @@
       <PreprocessorDefinitions>WIN32;_DEBUG;_CONSOLE;%(PreprocessorDefinitions);EXPORT_ENGINE</PreprocessorDefinitions>
       <ConformanceMode>true</ConformanceMode>
       <LanguageStandard>stdcpplatest</LanguageStandard>
-      <AdditionalIncludeDirectories>D:\03. program\FBX\2020.3.9\include\</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(FbxSdkRoot)\include\</AdditionalIncludeDirectories>
       <FavorSizeOrSpeed>Speed</FavorSizeOrSpeed>
     </ClCompile>
     <Link>
@@ -132,7 +138,7 @@
       <PreprocessorDefinitions>WIN32;NDEBUG;_CONSOLE;%(PreprocessorDefinitions);EXPORT_ENGINE</PreprocessorDefinitions>
       <ConformanceMode>true</ConformanceMode>
       <LanguageStandard>stdcpplatest</LanguageStandard>
-      <AdditionalIncludeDirectories>D:\03. program\FBX\2020.3.9\include\</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(FbxSdkRoot)\include\</AdditionalIncludeDirectories>
       <FavorSizeOrSpeed>Speed</FavorSizeOrSpeed>
     </ClCompile>
     <Link>
@@ -154,7 +160,7 @@
       <PreprocessorDefinitions>_DEBUG;_CONSOLE;%(PreprocessorDefinitions);EXPORT_ENGINE</PreprocessorDefinitions>
       <ConformanceMode>true</ConformanceMode>
       <LanguageStandard>stdcpplatest</LanguageStandard>
-      <AdditionalIncludeDirectories>D:\03. program\FBX\2020.3.9\include\</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(FbxSdkRoot)\include\</AdditionalIncludeDirectories>
       <AdditionalOptions>/bigobj /source-charset:utf-8 %(AdditionalOptions)</AdditionalOptions>
       <FavorSizeOrSpeed>Speed</FavorSizeOrSpeed>
     </ClCompile>
@@ -176,7 +182,7 @@
       <PreprocessorDefinitions>NDEBUG;_CONSOLE;%(PreprocessorDefinitions);EXPORT_ENGINE</PreprocessorDefinitions>
       <ConformanceMode>true</ConformanceMode>
       <LanguageStandard>stdcpplatest</LanguageStandard>
-      <AdditionalIncludeDirectories>D:\03. program\FBX\2020.3.9\include\</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(FbxSdkRoot)\include\</AdditionalIncludeDirectories>
       <AdditionalOptions>/bigobj /source-charset:utf-8 %(AdditionalOptions)</AdditionalOptions>
       <FavorSizeOrSpeed>Speed</FavorSizeOrSpeed>
     </ClCompile>
