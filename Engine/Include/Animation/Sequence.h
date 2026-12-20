@@ -10,8 +10,6 @@ namespace Engine
     class ConstantBuffer;
     template <typename T>
     class ConstantBuffer;
-    template <typename T>
-    class std::shared_ptr;
 
     class ENGINE_DLL Sequence :
         public CRef
