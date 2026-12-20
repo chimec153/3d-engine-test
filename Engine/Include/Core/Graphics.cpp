@@ -4,6 +4,39 @@
 #include "../Bindable/Transform.h"
 #include "../Bindable/PointLight.h"
 
+#include <dxgi1_5.h>
+
+#pragma comment(lib, "dxgi.lib")
+
+namespace
+{
+	// DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING when the system supports it, else 0.
+	// Without it a windowed flip swap chain can still wait for the display in
+	// Present(0), so turning vsync off did not uncap the frame rate.
+	// ResizeBuffers has to pass the same flags the swap chain was made with.
+	// Kept here, not in Graphics, so the class layout clients compiled against
+	// stays the same.
+	UINT g_iSwapChainFlags = 0;
+
+	UINT QuerySwapChainFlags()
+	{
+		IDXGIFactory5* pFactory = nullptr;
+		BOOL bTearing = FALSE;
+
+		if (SUCCEEDED(CreateDXGIFactory1(IID_PPV_ARGS(&pFactory))))
+		{
+			if (FAILED(pFactory->CheckFeatureSupport(DXGI_FEATURE_PRESENT_ALLOW_TEARING, &bTearing, sizeof(bTearing))))
+			{
+				bTearing = FALSE;
+			}
+
+			pFactory->Release();
+		}
+
+		return bTearing ? DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING : 0;
+	}
+}
+
 namespace Engine
 {
 	Graphics* Graphics::m_pInst = nullptr;
@@ -44,7 +77,8 @@ namespace Engine
 		desc.SampleDesc.Count = 1;
 		desc.SampleDesc.Quality = 0;
 		desc.Windowed = true;
-		desc.Flags = 0;
+		g_iSwapChainFlags = QuerySwapChainFlags();
+		desc.Flags = g_iSwapChainFlags;
 
 		UINT iFlags = D3D11_CREATE_DEVICE_BGRA_SUPPORT;
 
@@ -107,7 +141,7 @@ namespace Engine
 		m_bindCache.Reset();
 
 		if (FAILED(pSwapChain->ResizeBuffers(0, static_cast<UINT>(iWidth),
-			static_cast<UINT>(iHeight), DXGI_FORMAT_UNKNOWN, 0)))
+			static_cast<UINT>(iHeight), DXGI_FORMAT_UNKNOWN, g_iSwapChainFlags)))
 		{
 			return false;
 		}
@@ -181,7 +215,21 @@ namespace Engine
 
 	void Graphics::EndScene()
 	{
-		pSwapChain->Present(m_iSyncInterval, 0u);
+		UINT iPresentFlags = 0;
+
+		if (m_iSyncInterval == 0 && g_iSwapChainFlags != 0)
+		{
+			// Alt+Enter can put DXGI in exclusive fullscreen, where Present
+			// rejects the tearing flag.
+			BOOL bExclusive = FALSE;
+
+			if (SUCCEEDED(pSwapChain->GetFullscreenState(&bExclusive, nullptr)) && !bExclusive)
+			{
+				iPresentFlags = DXGI_PRESENT_ALLOW_TEARING;
+			}
+		}
+
+		pSwapChain->Present(m_iSyncInterval, iPresentFlags);
 	}
 
 	void Graphics::Clear(float r, float g, float b)
