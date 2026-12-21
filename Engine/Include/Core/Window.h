@@ -52,6 +52,8 @@ namespace Engine
 		Window();
 		~Window();
 
+		static void Shutdown();
+
 	private:
 		HWND m_hWnd;
 		HINSTANCE m_hInst;

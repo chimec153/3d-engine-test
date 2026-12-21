@@ -77,6 +77,18 @@ namespace Engine
 
 	Window::~Window()
 	{
+		Shutdown();
+
+		if (m_hWnd)
+		{
+			CloseWindow(m_hWnd);
+		}
+	}
+
+	// Everything the engine holds, the device last. Apps that borrow the device without
+	// an engine Window (ElanciaEditor) call this at exit; calling it twice is harmless.
+	void Window::Shutdown()
+	{
 		Engine::BindableManager<class Engine::VertexBuffer>::DestroyInst();
 		Engine::BindableManager<class Engine::IndexBuffer>::DestroyInst();
 		Engine::BindableManager<class Engine::RasterizerState>::DestroyInst();
@@ -143,11 +155,6 @@ namespace Engine
 		// Closed last, so teardown above still has somewhere to log.
 		CLogger::GetInst()->Write(ELogLevel::LV_INFO, "ENGINE", "shutdown");
 		CLogger::DestoryInst();
-
-		if (m_hWnd)
-		{
-			CloseWindow(m_hWnd);
-		}
 	}
 
 	std::shared_ptr<Timer> Window::GetTimer() const
