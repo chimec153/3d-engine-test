@@ -46,6 +46,10 @@ namespace Engine
 
 	private:
 		std::unordered_map<std::string, class std::shared_ptr<T>>	m_mapBindable;
+		// A draw on the render thread looks tags up while the game thread adds
+		// new ones. SRWLOCK rather than std::shared_mutex: no STL lock type in
+		// an exported class (C4251, see Logger.h).
+		mutable SRWLOCK	m_tLock = SRWLOCK_INIT;
 
 	public:
 		template <typename ...Args>
@@ -69,19 +73,19 @@ namespace Engine
 
 		void AddBindable(std::shared_ptr<T> pBindable)
 		{
+			AcquireSRWLockExclusive(&m_tLock);
 			m_mapBindable.insert(std::make_pair(pBindable->GetTag(), pBindable));
+			ReleaseSRWLockExclusive(&m_tLock);
 		}
 
 		std::shared_ptr<T> FindBindable(const std::string& strTag)	const
 		{
+			AcquireSRWLockShared(&m_tLock);
 			typename::std::unordered_map<std::string, class std::shared_ptr<T>>::const_iterator iter = m_mapBindable.find(strTag);
+			std::shared_ptr<T> pFound = iter != m_mapBindable.end() ? iter->second : nullptr;
+			ReleaseSRWLockShared(&m_tLock);
 
-			if (iter == m_mapBindable.end())
-			{
-				return nullptr;
-			}
-
-			return iter->second;
+			return pFound;
 		}
 
 		// Enumerate every registered bindable — used by editor asset
@@ -98,7 +102,9 @@ namespace Engine
 		// swapping to a different game project's content.
 		void Clear()
 		{
+			AcquireSRWLockExclusive(&m_tLock);
 			m_mapBindable.clear();
+			ReleaseSRWLockExclusive(&m_tLock);
 		}
 
 	public:

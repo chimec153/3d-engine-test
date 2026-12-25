@@ -83,6 +83,11 @@ namespace Engine
 		virtual void Collision(float fDeltaTime);
 		virtual void PreDraw(float fDeltaTime);
 		virtual void Draw();
+		// True: Input, FixedUpdate and Update run while the render thread still
+		// draws the previous frame, and Update calls RenderThread::Sync before it
+		// touches anything a draw reads (Scene::Update included). Only matters
+		// with the render thread on.
+		virtual bool OverlapsRender() const { return false; }
 
 	public:
 		void Save(FILE* pFile);

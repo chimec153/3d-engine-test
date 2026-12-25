@@ -3,6 +3,7 @@
 #include "../Bindable/Camera.h"
 #include "../Bindable/Transform.h"
 #include "../Bindable/PointLight.h"
+#include "../Render/RenderThread.h"
 
 #include <dxgi1_5.h>
 
@@ -270,6 +271,9 @@ namespace Engine
 
 	ID3D11DeviceContext* Graphics::GetDeviceContext() const
 	{
+		// A frame may still be on its way through the render thread.
+		RenderThread::SyncForContext();
+
 		return *pDeviceContext;
 	}
 

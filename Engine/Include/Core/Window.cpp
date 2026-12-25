@@ -28,6 +28,7 @@
 #include "../Scene/SceneManager.h"
 #include "../Scene/Scene.h"
 #include "../Render/RenderManager.h"
+#include "../Render/RenderThread.h"
 #include "../Collision/CollisionManager.h"
 #include "../Bindable/ColliderSphere.h"
 #include "../Bindable/Animation.h"
@@ -89,6 +90,8 @@ namespace Engine
 	// an engine Window (ElanciaEditor) call this at exit; calling it twice is harmless.
 	void Window::Shutdown()
 	{
+		RenderThread::Stop();
+
 		Engine::BindableManager<class Engine::VertexBuffer>::DestroyInst();
 		Engine::BindableManager<class Engine::IndexBuffer>::DestroyInst();
 		Engine::BindableManager<class Engine::RasterizerState>::DestroyInst();
@@ -327,6 +330,9 @@ namespace Engine
 				iY = tMonitor.rcWork.top;
 			}
 		}
+
+		// Present and the render targets below must not be in use.
+		RenderThread::Sync();
 
 		m_bApplyingMode = true;
 
@@ -580,6 +586,10 @@ namespace Engine
 
 	void Window::Draw(float fDeltaTime)
 	{
+		LARGE_INTEGER tFreq, tBeg, tDrawn, tEnd;
+		QueryPerformanceFrequency(&tFreq);
+		QueryPerformanceCounter(&tBeg);
+
 		Graphics::GetInst()->SetRenderTarget();
 
 		Graphics::GetInst()->Clear(0.f, 0.f, 0.f);
@@ -593,11 +603,19 @@ namespace Engine
 			m_PrePresentCb();
 		}
 
+		QueryPerformanceCounter(&tDrawn);
+
 		Graphics::GetInst()->EndScene();
+
+		QueryPerformanceCounter(&tEnd);
+		m_fRenderMs = m_fRenderMs * 0.9 + (1000.0 * (tDrawn.QuadPart - tBeg.QuadPart) / tFreq.QuadPart) * 0.1;
+		m_fPresentMs = m_fPresentMs * 0.9 + (1000.0 * (tEnd.QuadPart - tDrawn.QuadPart) / tFreq.QuadPart) * 0.1;
 	}
 
 	void Window::SetPrePresentCallback(std::function<void()> cb)
 	{
+		RenderThread::Sync();
+
 		m_PrePresentCb = std::move(cb);
 	}
 
@@ -618,14 +636,28 @@ namespace Engine
 			}
 		}
 
+		RenderThread::Stop();
+
 		return static_cast<int>(msg.wParam);
 	}
 
 	double Window::m_fPhaseMs = 0.0;
+	std::atomic<double> Window::m_fRenderMs{ 0.0 };
+	std::atomic<double> Window::m_fPresentMs{ 0.0 };
+	double Window::m_fWaitMs = 0.0;
 	bool   Window::m_bTickMask = true;
 
 	void Window::Logic()
 	{
+		RenderThread::Apply();
+
+		Scene* pScene = SceneManager::GetInst()->GetScene(SCENE_TYPE::CURRENT);
+
+		if (!pScene || !pScene->OverlapsRender())
+		{
+			RenderThread::Sync();
+		}
+
 		pTimer->Update();
 
 		float fDeltaTime = pTimer->GetDeltTime();
@@ -662,6 +694,9 @@ namespace Engine
 
 			if (Update(fDeltaTime))
 			{
+				// An overlapping scene has done this in its Update.
+				RenderThread::Sync();
+
 				Collision(fDeltaTime);
 
 				if (PostUpdate(fDeltaTime))
@@ -673,7 +708,12 @@ namespace Engine
 					           + (1000.0 * (tEnd.QuadPart - tBeg.QuadPart)
 					              / tFreq.QuadPart) * 0.1;
 
-					Draw(fDeltaTime);
+					m_fWaitMs = m_fWaitMs * 0.9 + RenderThread::TakeWaitMs() * 0.1;
+
+					if (!RenderThread::Submit([this, fDeltaTime]() { Draw(fDeltaTime); }))
+					{
+						Draw(fDeltaTime);
+					}
 
 					bRanDraw = true;
 				}
@@ -684,6 +724,8 @@ namespace Engine
 		{
 			// Scene short-circuited (e.g. transition). Still need to close the
 			// ImGui frame and advance the swap chain so NewFrame stays balanced.
+			RenderThread::Sync();
+
 			Graphics::GetInst()->SetRenderTarget();
 			Graphics::GetInst()->Clear(0.f, 0.f, 0.f);
 
@@ -749,6 +791,10 @@ namespace Engine
 				}
 			}
 			break;
+		case WM_CLOSE:
+			// DefWindowProc destroys the window a frame may be going to.
+			RenderThread::Sync();
+			return DefWindowProc(hWnd, message, wParam, lParam);
 		case WM_DESTROY:
 			PostQuitMessage(0);
 			Window::GetInst()->m_bRun = false;
