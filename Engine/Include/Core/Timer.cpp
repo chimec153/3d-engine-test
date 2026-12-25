@@ -3,6 +3,23 @@
 
 namespace Engine
 {
+	namespace
+	{
+		double             s_dFixedStep = 0.0;
+		unsigned long long s_uFixedFrame = 0;
+	}
+
+	void Timer::SetFixedStep(double dSeconds) noexcept
+	{
+		s_dFixedStep = dSeconds;
+		s_uFixedFrame = 0;
+	}
+
+	double Timer::FixedSeconds() noexcept
+	{
+		return 1000.0 + s_uFixedFrame * s_dFixedStep;
+	}
+
 	Timer::Timer() :
 		m_tSecond()
 		, m_tFreq()
@@ -72,7 +89,21 @@ namespace Engine
 
 		QueryPerformanceCounter(&tTime);
 
+		if (s_dFixedStep > 0.0)
+		{
+			const LONGLONG llStep = static_cast<LONGLONG>(s_dFixedStep * m_tFreq.QuadPart);
+			while (tTime.QuadPart - m_tSecond.QuadPart < llStep)
+			{
+				Sleep(0);
+				QueryPerformanceCounter(&tTime);
+			}
+			++s_uFixedFrame;
+		}
+
 		m_fDeltaTime = (tTime.QuadPart - m_tSecond.QuadPart) / static_cast<float>(m_tFreq.QuadPart);
+
+		if (s_dFixedStep > 0.0)
+			m_fDeltaTime = static_cast<float>(s_dFixedStep);
 
 		m_tSecond = tTime;
 

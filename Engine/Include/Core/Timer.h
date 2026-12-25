@@ -63,6 +63,14 @@ namespace Engine
 		bool IsStop() const noexcept { return m_bStop; }
 
 	public:
+		// Fixed clock for screenshot comparisons (game -fixedclock). While the
+		// step is above 0 every Update() advances exactly that many seconds, and
+		// waits until that much real time has passed so worker threads keep up.
+		// Process-wide statics, not members: callers allocate Timer themselves.
+		static void   SetFixedStep(double dSeconds) noexcept; // 0 = real clock
+		static double FixedSeconds() noexcept;                // starts at 1000.0, one step per Update()
+
+	public:
 		bool Init();
 		void Update();
 
