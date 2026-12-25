@@ -199,21 +199,11 @@ namespace Engine
 				dWb = std::sin(d * dAngle) / dSin;
 			}
 
-			fbxsdk::FbxQuaternion qMix(adA[0] * dWa + adB[0] * dWb, adA[1] * dWa + adB[1] * dWb, adA[2] * dWa + adB[2] * dWb, adA[3] * dWa + adB[3] * dWb);
-			qMix.Normalize();
-			fbxsdk::FbxAMatrix m;
-			// 키는 FbxAMatrix::GetT/GetQ/GetS 로 풀었다(SetSequance) - 같은 FBX 셈으로 되짚어 축·부호 규칙이 어긋나지 않게 한다
-			m.SetTQS(fbxsdk::FbxVector4(a.vPos.x + (b.vPos.x - a.vPos.x) * d, a.vPos.y + (b.vPos.y - a.vPos.y) * d, a.vPos.z + (b.vPos.z - a.vPos.z) * d),
-				qMix,
-				fbxsdk::FbxVector4(a.vScale.x + (b.vScale.x - a.vScale.x) * d, a.vScale.y + (b.vScale.y - a.vScale.y) * d, a.vScale.z + (b.vScale.z - a.vScale.z) * d));
-
-			for (int r = 0; r < 4; ++r)
-			{
-				for (int c = 0; c < 4; ++c)
-				{
-					vecOut[j].ff[r][c] = static_cast<float>(m.Get(r, c));
-				}
-			}
+			const double adT[3] = { a.vPos.x + (b.vPos.x - a.vPos.x) * d, a.vPos.y + (b.vPos.y - a.vPos.y) * d, a.vPos.z + (b.vPos.z - a.vPos.z) * d };
+			const double adQ[4] = { adA[0] * dWa + adB[0] * dWb, adA[1] * dWa + adB[1] * dWb, adA[2] * dWa + adB[2] * dWb, adA[3] * dWa + adB[3] * dWb };
+			const double adS[3] = { a.vScale.x + (b.vScale.x - a.vScale.x) * d, a.vScale.y + (b.vScale.y - a.vScale.y) * d, a.vScale.z + (b.vScale.z - a.vScale.z) * d };
+			// 키는 FbxAMatrix::GetT/GetQ/GetS 로 풀었다(SetSequance) - 되짚는 셈도 FBX 의 SetTQS 와 같다
+			BoneMatrix(adT, adQ, adS, vecOut[j].ff);
 		}
 	}
 

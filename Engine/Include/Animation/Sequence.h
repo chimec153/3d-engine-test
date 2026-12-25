@@ -11,6 +11,30 @@ namespace Engine
     template <typename T>
     class ConstantBuffer;
 
+    // 이동·회전(x, y, z, w - 길이가 1 이 아니어도 된다)·크기를 행 벡터 행렬로 - FbxAMatrix::SetTQS 와 같은 값이다(ElanciaSeamless/Tests/BoneMatrixTest).
+    // 뼈마다 프레임마다 부르는데 SDK 것은 수십 배 느리다.
+    inline void BoneMatrix(const double (&adT)[3], const double (&adQ)[4], const double (&adS)[3], float (&afOut)[4][4])
+    {
+        const double n = 1.0 / std::sqrt(adQ[0] * adQ[0] + adQ[1] * adQ[1] + adQ[2] * adQ[2] + adQ[3] * adQ[3]);
+        const double x = adQ[0] * n, y = adQ[1] * n, z = adQ[2] * n, w = adQ[3] * n;
+        const double aadR[3][3] = { { 1.0 - 2.0 * (y * y + z * z), 2.0 * (x * y + z * w), 2.0 * (x * z - y * w) },
+                                    { 2.0 * (x * y - z * w), 1.0 - 2.0 * (x * x + z * z), 2.0 * (y * z + x * w) },
+                                    { 2.0 * (x * z + y * w), 2.0 * (y * z - x * w), 1.0 - 2.0 * (x * x + y * y) } };
+
+        for (int r = 0; r < 3; ++r)
+        {
+            for (int c = 0; c < 3; ++c)
+            {
+                afOut[r][c] = static_cast<float>(aadR[r][c] * adS[r]);
+            }
+
+            afOut[r][3] = 0.f;
+            afOut[3][r] = static_cast<float>(adT[r]);
+        }
+
+        afOut[3][3] = 1.f;
+    }
+
     class ENGINE_DLL Sequence :
         public CRef
     {
