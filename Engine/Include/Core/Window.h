@@ -3,6 +3,7 @@
 #include "Macro.h"
 #include "Graphics.h"
 #include "Timer.h"
+#include <atomic>
 #include <functional>
 #include <unordered_map>
 
@@ -13,6 +14,9 @@ namespace Engine
 	private:
 		static Window* m_pInst;
 		static double  m_fPhaseMs;
+		static std::atomic<double> m_fRenderMs;	// written where the frame is drawn
+		static std::atomic<double> m_fPresentMs;
+		static double  m_fWaitMs;
 		static bool    m_bTickMask;
 
 	public:
@@ -24,6 +28,11 @@ namespace Engine
 		//
 		// Smoothed 0.9 / 0.1 so one hitchy frame does not move it.
 		static double PhaseMs()                { return m_fPhaseMs; }
+		// Same smoothing. Draw without Present, Present alone, and how long the
+		// game thread stood waiting for the render thread (0 without one).
+		static double RenderMs()               { return m_fRenderMs; }
+		static double PresentMs()              { return m_fPresentMs; }
+		static double WaitMs()                 { return m_fWaitMs; }
 		// false makes GameObject::NeedsPhase answer true for everything, so
 		// the same build can be measured both ways (like the cull switch).
 		static void SetTickMaskEnabled(bool b) { m_bTickMask = b; }
@@ -127,6 +136,7 @@ namespace Engine
 		void Collision(float fDeltaTime);
 		bool PostUpdate(float fDeltaTime);
 		void PreDraw(float fDeltaTime);
+		// Runs on the render thread when there is one.
 		void Draw(float fDeltaTime);
 
 	public:

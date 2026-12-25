@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Ptr.h"
+#include <atomic>
 
 namespace Engine
 {
@@ -74,7 +75,7 @@ namespace Engine
 		std::shared_ptr<class Camera> pCamera[static_cast<int>(CAMERA_TYPE::END)];
 		std::shared_ptr<class LightComponent> pLight;
 		BindCache m_bindCache;
-		UINT m_iSyncInterval = 0;	// Present sync interval: 0 = no vsync, 1 = vsync
+		std::atomic<UINT> m_iSyncInterval{ 0 };	// read by the render thread. Present sync interval: 0 = no vsync, 1 = vsync
 
 		// Back-buffer RTV + depth buffer/DSV + viewport, shared by Init and
 		// Resize so the two can't drift apart.

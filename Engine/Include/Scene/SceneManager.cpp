@@ -2,6 +2,7 @@
 #include "Scene.h"
 #include "Layer.h"
 #include "../Input/Input.h"
+#include "../Render/RenderThread.h"
 
 namespace Engine
 {
@@ -32,6 +33,7 @@ namespace Engine
 		switch (type)
 		{
 		case SCENE_TYPE::CURRENT:
+			RenderThread::Sync();
 			SAFE_DELETE(m_pScene);
 			m_pScene = pScene;
 			break;
@@ -45,12 +47,17 @@ namespace Engine
 
 	void SceneManager::ClearScene()
 	{
+		RenderThread::Sync();
+
 		SAFE_DELETE(m_pScene);
 		SAFE_DELETE(m_pNextScene);
 	}
 
 	void SceneManager::ChangeScene()
 	{
+		// The frame being drawn reads the scene that is about to go.
+		RenderThread::Sync();
+
 		SAFE_DELETE(m_pScene);
 
 		m_pScene = m_pNextScene;

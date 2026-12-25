@@ -5,6 +5,7 @@
 #include "../Bindable/BindableManager.h"
 #include "../Bindable/ConstantBuffer.h"
 #include "../Types.h"
+#include "../Render/RenderThread.h"
 #include "../Bindable/Texture.h"
 
 namespace Engine
@@ -163,12 +164,16 @@ namespace Engine
 
 	void ShaderManager::Update(float fDeltaTime, float fAccTime)
 	{
-		m_tCBuffer.fDeltaTime = fDeltaTime;
-		m_tCBuffer.fAccTime = fAccTime;
+		// The frame being drawn keeps its own clock.
+		RenderThread::Enqueue([this, fDeltaTime, fAccTime]()
+			{
+				m_tCBuffer.fDeltaTime = fDeltaTime;
+				m_tCBuffer.fAccTime = fAccTime;
 
-		m_pCBuffer->UpdateBuffer(m_tCBuffer);
+				m_pCBuffer->UpdateBuffer(m_tCBuffer);
 
-		m_pCBuffer->Bind();
+				m_pCBuffer->Bind();
+			});
 	}
 
 	const std::vector<std::shared_ptr<Bindable>>* ShaderManager::FindShader(const std::string& strShader)	const
