@@ -176,6 +176,13 @@ namespace Engine
 
 	void Window::CursorDisable()
 	{
+		// A scripted run (CInput::SetScripted) shares the desktop with a person and
+		// never reads the OS cursor, so it must not trap theirs in our window.
+		if (CInput::GetInst()->IsScripted())
+		{
+			return;
+		}
+
 		//while (ShowCursor(FALSE) >= 0);
 
 		POINT pt = {};
