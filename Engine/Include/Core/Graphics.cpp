@@ -4,8 +4,11 @@
 #include "../Bindable/Transform.h"
 #include "../Bindable/PointLight.h"
 #include "../Render/RenderThread.h"
+#include "../Render/RhiThread.h"
+#include "Logger.h"
 
 #include <dxgi1_5.h>
+#include <wrl/client.h>
 
 #pragma comment(lib, "dxgi.lib")
 
@@ -18,6 +21,10 @@ namespace
 	// Kept here, not in Graphics, so the class layout clients compiled against
 	// stays the same.
 	UINT g_iSwapChainFlags = 0;
+
+	// Here for the same reason.
+	Microsoft::WRL::ComPtr<ID3D11DeviceContext> g_pRecorder;	// only while the RHI thread runs
+	D3D11_VIEWPORT g_tBackBufferPort = {};
 
 	UINT QuerySwapChainFlags()
 	{
@@ -131,7 +138,15 @@ namespace Engine
 		// ResizeBuffers fails with DXGI_ERROR_INVALID_CALL while any
 		// reference to a swap-chain buffer is outstanding - the RTV and the
 		// output merger's own hold on it both count.
-		pDeviceContext->OMSetRenderTargets(0, nullptr, nullptr);
+		Recorder()->OMSetRenderTargets(0, nullptr, nullptr);
+
+		if (g_pRecorder)
+		{
+			// So do lists that have not run. Only the target is let go: samplers
+			// are bound once at start and have to stay.
+			RhiThread::Flush();
+			pDeviceContext->Flush();
+		}
 
 		pRenderTargetView = nullptr;
 		pDepthStencilView = nullptr;
@@ -205,16 +220,96 @@ namespace Engine
 			return false;
 		}
 
-		pDeviceContext->OMSetRenderTargets(1, pRenderTargetView.GetAddressof(), *pDepthStencilView);
+		g_tBackBufferPort = { 0.f, 0.f, (float)iWidth,(float)iHeight,0.f, 1.f };
 
-		D3D11_VIEWPORT tViewPort = { 0.f, 0.f, (float)iWidth,(float)iHeight,0.f, 1.f };
-
-		pDeviceContext->RSSetViewports(1, &tViewPort);
+		BindBackBuffer();
 
 		return true;
 	}
 
+	void Graphics::BindBackBuffer()
+	{
+		Recorder()->OMSetRenderTargets(1, pRenderTargetView.GetAddressof(), *pDepthStencilView);
+		Recorder()->RSSetViewports(1, &g_tBackBufferPort);
+	}
+
+	bool Graphics::StartRecording()
+	{
+		if (FAILED(pDevice->CreateDeferredContext(0, &g_pRecorder)))
+		{
+			return false;
+		}
+
+#ifdef _DEBUG
+		// Warned on every sub-rect upload, about drivers without command lists -
+		// RhiThread stays off there. Thousands of lines a minute hide real ones.
+		Microsoft::WRL::ComPtr<ID3D11InfoQueue> pQueue;
+
+		if (SUCCEEDED(pDevice->QueryInterface(IID_PPV_ARGS(&pQueue))))
+		{
+			D3D11_MESSAGE_ID eId = D3D11_MESSAGE_ID_UPDATESUBRESOURCE_PREFERUPDATESUBRESOURCE1;
+			D3D11_INFO_QUEUE_FILTER tFilter = {};
+			tFilter.DenyList.NumIDs = 1;
+			tFilter.DenyList.pIDList = &eId;
+			pQueue->AddStorageFilterEntries(&tFilter);
+		}
+#endif
+
+		// A new context has nothing bound, whatever the cache remembers.
+		BindBackBuffer();
+		m_bindCache.Reset();
+
+		return true;
+	}
+
+	void Graphics::StopRecording()
+	{
+		if (!g_pRecorder)
+		{
+			return;
+		}
+
+		g_pRecorder.Reset();
+
+		// Executing lists left the immediate context with no state.
+		BindBackBuffer();
+		m_bindCache.Reset();
+	}
+
+	void Graphics::FinishRecording(ID3D11CommandList** ppList)
+	{
+		// TRUE: the next list starts with the state this one ends with. Draws
+		// skip what the bind cache says is bound, and the viewport is set once.
+		const HRESULT hr = g_pRecorder->FinishCommandList(TRUE, ppList);
+
+		if (FAILED(hr))
+		{
+			LOG_ERROR("RENDER", "FinishCommandList failed (0x%08X) - a frame is lost", static_cast<unsigned>(hr));
+		}
+	}
+
+	ID3D11DeviceContext* Graphics::Immediate() const
+	{
+		return *pDeviceContext;
+	}
+
+	ID3D11DeviceContext* Graphics::Recorder() const
+	{
+		return g_pRecorder ? g_pRecorder.Get() : *pDeviceContext;
+	}
+
 	void Graphics::EndScene()
+	{
+		if (RhiThread::IsRunning())
+		{
+			RhiThread::Submit(true);
+			return;
+		}
+
+		Present();
+	}
+
+	void Graphics::Present()
 	{
 		UINT iPresentFlags = 0;
 
@@ -237,13 +332,13 @@ namespace Engine
 	{
 		float color[4] = { r,g,b,1.f };
 
-		pDeviceContext->ClearRenderTargetView(*pRenderTargetView, color);
-		pDeviceContext->ClearDepthStencilView(*pDepthStencilView, D3D11_CLEAR_DEPTH | D3D11_CLEAR_STENCIL, 1.f, 0);
+		Recorder()->ClearRenderTargetView(*pRenderTargetView, color);
+		Recorder()->ClearDepthStencilView(*pDepthStencilView, D3D11_CLEAR_DEPTH | D3D11_CLEAR_STENCIL, 1.f, 0);
 	}
 
 	void Graphics::SetRenderTarget()
 	{
-		pDeviceContext->OMSetRenderTargets(1, pRenderTargetView.GetAddressof(), *pDepthStencilView);
+		Recorder()->OMSetRenderTargets(1, pRenderTargetView.GetAddressof(), *pDepthStencilView);
 	}
 
 	void Graphics::Update(float fDeltaTime)
@@ -273,6 +368,14 @@ namespace Engine
 	{
 		// A frame may still be on its way through the render thread.
 		RenderThread::SyncForContext();
+
+		return Recorder();
+	}
+
+	ID3D11DeviceContext* Graphics::GetImmediateContext() const
+	{
+		RenderThread::SyncForContext();
+		RhiThread::Flush();
 
 		return *pDeviceContext;
 	}

@@ -185,14 +185,16 @@ namespace Engine
 		D3D11_MAPPED_SUBRESOURCE tSub = {};
 		tSub.RowPitch = m_iSize;
 
-		if (FAILED(Graphics::GetInst()->GetDeviceContext()->Map(m_pReadBuffer.Get(), 0, D3D11_MAP::D3D11_MAP_READ, 0, &tSub)))
+		ID3D11DeviceContext* pContext = Graphics::GetInst()->GetImmediateContext();
+
+		if (FAILED(pContext->Map(m_pReadBuffer.Get(), 0, D3D11_MAP::D3D11_MAP_READ, 0, &tSub)))
 		{
 			return;
 		}
 
 		memcpy_s(pData, iSize, reinterpret_cast<char*>(tSub.pData) + iOffset, iSize);
 
-		Graphics::GetInst()->GetDeviceContext()->Unmap(m_pReadBuffer.Get(), 0);
+		pContext->Unmap(m_pReadBuffer.Get(), 0);
 	}
 	void StructuredBuffer::WriteData(const void* pData, int iOffset, int iSize)
 	{

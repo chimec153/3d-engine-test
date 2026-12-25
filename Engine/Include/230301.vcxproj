@@ -301,6 +301,7 @@
     <ClCompile Include="Render\MRT.cpp" />
     <ClCompile Include="Render\RenderManager.cpp" />
     <ClCompile Include="Render\RenderThread.cpp" />
+    <ClCompile Include="Render\RhiThread.cpp" />
     <ClCompile Include="Resource\Font.cpp" />
     <ClCompile Include="Resource\FontManager.cpp" />
     <ClCompile Include="Resource\ResourceManager.cpp" />
@@ -459,6 +460,7 @@
     <ClInclude Include="Render\MRT.h" />
     <ClInclude Include="Render\RenderManager.h" />
     <ClInclude Include="Render\RenderThread.h" />
+    <ClInclude Include="Render\RhiThread.h" />
     <ClInclude Include="resource.h" />
     <ClInclude Include="Resource\Font.h" />
     <ClInclude Include="Resource\FontManager.h" />

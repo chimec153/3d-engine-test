@@ -411,7 +411,7 @@ namespace Engine
 
 		DirectX::ScratchImage image;
 
-		if (FAILED(DirectX::CaptureTexture(Graphics::GetInst()->GetDevice(), Graphics::GetInst()->GetDeviceContext(), m_pTexture.Get(), image)))
+		if (FAILED(DirectX::CaptureTexture(Graphics::GetInst()->GetDevice(), Graphics::GetInst()->GetImmediateContext(), m_pTexture.Get(), image)))
 		{
 			return false;
 		}

@@ -36,6 +36,7 @@ namespace Engine
 
 	class ENGINE_DLL Graphics
 	{
+		friend class RhiThread;
 		friend class Bindable;
 		friend class ImguiManager;
 
@@ -80,6 +81,19 @@ namespace Engine
 		// Back-buffer RTV + depth buffer/DSV + viewport, shared by Init and
 		// Resize so the two can't drift apart.
 		bool CreateBackBufferViews(int iWidth, int iHeight);
+		// Target and viewport of the back buffer. Set only here, so a context
+		// that starts with no state needs it.
+		void BindBackBuffer();
+		void Present();
+
+		// For RhiThread, with nothing in flight.
+		bool StartRecording();
+		void StopRecording();
+		void FinishRecording(ID3D11CommandList** ppList);
+		ID3D11DeviceContext* Immediate()	const;
+		// What draws and uploads go to: the deferred context while the RHI
+		// thread runs, else the immediate one.
+		ID3D11DeviceContext* Recorder()	const;
 
 	public:
 		bool Init(HWND hWnd, int iWidth, int iHeight);
@@ -98,6 +112,10 @@ namespace Engine
 		void SetCamera(std::shared_ptr<class Camera> pCamera, CAMERA_TYPE eType = CAMERA_TYPE::NORMAL);
 		void SetLight(const std::shared_ptr<class LightComponent>& pLight);
 		ID3D11DeviceContext* GetDeviceContext()	const;
+		// For reading back (Map READ), which a deferred context can not do. Hands
+		// over everything recorded so far and waits until it ran, so it costs a
+		// stall - keep the pointer for the read, do not call it per draw.
+		ID3D11DeviceContext* GetImmediateContext()	const;
 		ID3D11Device* GetDevice()	const;
 		const CPtr<ID3D11RenderTargetView>& GetRTV()	const;
 		// Swap-chain access for D2D / DXGI interop. Text renders straight

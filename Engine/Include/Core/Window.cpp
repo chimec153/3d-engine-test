@@ -29,6 +29,7 @@
 #include "../Scene/Scene.h"
 #include "../Render/RenderManager.h"
 #include "../Render/RenderThread.h"
+#include "../Render/RhiThread.h"
 #include "../Collision/CollisionManager.h"
 #include "../Bindable/ColliderSphere.h"
 #include "../Bindable/Animation.h"
@@ -91,6 +92,7 @@ namespace Engine
 	void Window::Shutdown()
 	{
 		RenderThread::Stop();
+		RhiThread::Stop();
 
 		Engine::BindableManager<class Engine::VertexBuffer>::DestroyInst();
 		Engine::BindableManager<class Engine::IndexBuffer>::DestroyInst();
@@ -410,6 +412,8 @@ namespace Engine
 			return false;
 		}
 
+		RhiThread::Start();
+
 		pTimer = std::make_shared<Timer>();
 
 		if (!pTimer->Init())
@@ -637,6 +641,7 @@ namespace Engine
 		}
 
 		RenderThread::Stop();
+		RhiThread::Stop();
 
 		return static_cast<int>(msg.wParam);
 	}
