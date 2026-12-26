@@ -25,6 +25,7 @@ namespace
 		wchar_t szText[160];
 		swprintf_s(szText, L"%hs (0x%08X)", pWhat, static_cast<unsigned>(hr));
 		g_strRefusal = szText;
+		LOG_WARN("RENDER", "asked for D3D12, runs on D3D11 - %ls", szText);
 		return false;
 	}
 
