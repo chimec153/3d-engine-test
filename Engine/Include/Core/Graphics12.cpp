@@ -248,6 +248,13 @@ namespace Engine
 		if (SUCCEEDED(D3D12GetDebugInterface(IID_PPV_ARGS(&pDebug))))
 		{
 			pDebug->EnableDebugLayer();
+			ComPtr<ID3D12Debug1> pDebug1;
+
+			// Checks every descriptor and buffer read on the GPU. Many times slower.
+			if (wcsstr(GetCommandLineW(), L"-dx12gbv") && SUCCEEDED(pDebug.As(&pDebug1)))
+			{
+				pDebug1->SetEnableGPUBasedValidation(TRUE);
+			}
 		}
 #endif
 
@@ -454,7 +461,7 @@ namespace Engine
 		ReturnShared();
 	}
 
-	D3D12_GPU_VIRTUAL_ADDRESS Graphics12::Upload(const void* pData, UINT uSize, UINT uAlign)
+	D3D12_GPU_VIRTUAL_ADDRESS Graphics12::Upload(const void* pData, UINT uSize, UINT uAlign, ID3D12Resource** ppBuffer, UINT64* pOffset)
 	{
 		if (!g_bOpen)
 		{
@@ -490,6 +497,17 @@ namespace Engine
 
 		memcpy(tFrame.pMapped + uAt, pData, uSize);
 		tFrame.uUploadUsed = uAt + uSize;
+
+		if (ppBuffer)
+		{
+			*ppBuffer = tFrame.pUpload.Get();
+		}
+
+		if (pOffset)
+		{
+			*pOffset = uAt;
+		}
+
 		return tFrame.pUpload->GetGPUVirtualAddress() + uAt;
 	}
 

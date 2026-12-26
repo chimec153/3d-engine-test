@@ -39,7 +39,8 @@ namespace Engine
 		static void End();
 
 		// Memory and descriptors for this frame only. Between Begin and End.
-		static D3D12_GPU_VIRTUAL_ADDRESS Upload(const void* pData, UINT uSize, UINT uAlign = 256);
+		// ppBuffer and pOffset say where it landed, for a descriptor (no reference is taken).
+		static D3D12_GPU_VIRTUAL_ADDRESS Upload(const void* pData, UINT uSize, UINT uAlign = 256, ID3D12Resource** ppBuffer = nullptr, UINT64* pOffset = nullptr);
 		// CBV/SRV/UAV. May switch the list to a bigger heap, so set root tables only
 		// after the last call.
 		static D3D12_GPU_DESCRIPTOR_HANDLE Descriptors(UINT uCount, D3D12_CPU_DESCRIPTOR_HANDLE& outFirst);
