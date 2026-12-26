@@ -22,6 +22,14 @@ namespace Engine
 		}
 	}
 
+	StructuredBuffer::StructuredBuffer(ID3D11Buffer* pShared, int iCount, int iSize) :
+		m_pBuffer(pShared)
+		, m_iCount(iCount)
+		, m_iSize(iSize)
+	{
+		Graphics::GetInst()->GetDevice()->CreateShaderResourceView(pShared, nullptr, &m_pSRV);
+	}
+
 	bool StructuredBuffer::CreateBuffer(int iCount, int iSize, void* pData, D3D11_USAGE eUsage, UINT eFlag)
 	{
 		if (!iCount || !iSize)

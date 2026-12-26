@@ -322,6 +322,7 @@ namespace Engine
 		}
 
 		Present();
+		EndFrame12();
 	}
 
 	void Graphics::Present()

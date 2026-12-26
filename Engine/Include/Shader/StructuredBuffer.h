@@ -8,6 +8,9 @@ namespace Engine
     {
     public:
         StructuredBuffer(int iCount, int iSize, void* pData = nullptr, D3D11_USAGE eUsage = D3D11_USAGE_DEFAULT, UINT eFlag = D3D11_BIND_SHADER_RESOURCE | D3D11_BIND_UNORDERED_ACCESS);
+        // Reads a buffer somebody else made (Graphics12::CreateShared). No WriteData
+        // and no ReadBuffer.
+        StructuredBuffer(ID3D11Buffer* pShared, int iCount, int iSize);
         ~StructuredBuffer() = default;
 
     private:
