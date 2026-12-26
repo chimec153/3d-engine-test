@@ -3,6 +3,9 @@
 #include "Ptr.h"
 #include <atomic>
 
+struct ID3D12Device;
+struct ID3D12CommandQueue;
+
 namespace Engine
 {
 	// Phase E7 — centralized "what's currently bound to the device context"
@@ -57,14 +60,22 @@ namespace Engine
 			return m_pInst;
 		}
 
-		static void DestroyInst()
-		{
-			if (m_pInst)
-			{
-				delete m_pInst;
-				m_pInst = nullptr;
-			}
-		}
+		static void DestroyInst();
+
+		// DX12 (Graphics12.cpp). Asks the next Init - only that one - to make a
+		// D3D12 device and stand the usual D3D11 one on top of it (D3D11On12), so
+		// everything written for D3D11 keeps working and new passes can use
+		// GetDevice12. Without mesh shaders, or if anything fails, Init falls back
+		// to plain D3D11 and Dx12Refusal says why. Static, so the class layout
+		// clients compiled against stays the same.
+		static void RequestDx12(unsigned uMinShaderModel = 0x65);
+		static ID3D12Device* GetDevice12();			// nullptr on D3D11
+		static ID3D12CommandQueue* GetQueue12();	// nullptr on D3D11
+		static const wchar_t* Dx12Refusal();		// L"" when it worked or was not asked for
+		// Errors the D3D12 debug layer has reported since Init, still there after
+		// DestroyInst. -1 when a debug build could not listen; 0 in release builds.
+		static int Dx12ErrorCount();
+		static const wchar_t* AdapterName();		// either way
 
 	private:
 		CPtr<ID3D11Device> pDevice;

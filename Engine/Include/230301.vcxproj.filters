@@ -165,6 +165,9 @@
     <ClCompile Include="Core\Graphics.cpp">
       <Filter>01. Core</Filter>
     </ClCompile>
+    <ClCompile Include="Core\Graphics12.cpp">
+      <Filter>01. Core</Filter>
+    </ClCompile>
     <ClCompile Include="Core\Timer.cpp">
       <Filter>01. Core</Filter>
     </ClCompile>
@@ -528,6 +531,9 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="Core\Graphics.h">
+      <Filter>01. Core</Filter>
+    </ClInclude>
+    <ClInclude Include="Core\Graphics12.h">
       <Filter>01. Core</Filter>
     </ClInclude>
     <ClInclude Include="Core\Timer.h">

@@ -284,6 +284,7 @@
     <ClCompile Include="GameObject\GameObject.cpp" />
     <ClCompile Include="Collision\CollisionManager.cpp" />
     <ClCompile Include="Core\Graphics.cpp" />
+    <ClCompile Include="Core\Graphics12.cpp" />
     <ClCompile Include="Core\MountPointRegistry.cpp" />
     <ClCompile Include="Core\ObjectFactory.cpp" />
     <ClCompile Include="Core\PathManager.cpp" />
@@ -419,6 +420,7 @@
     <ClInclude Include="GameObject\GameObject.h" />
     <ClInclude Include="Collision\CollisionManager.h" />
     <ClInclude Include="Core\Graphics.h" />
+    <ClInclude Include="Core\Graphics12.h" />
     <ClInclude Include="Core\Macro.h" />
     <ClInclude Include="Core\MountPointRegistry.h" />
     <ClInclude Include="Core\Noise.h" />

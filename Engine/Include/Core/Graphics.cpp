@@ -1,4 +1,5 @@
 #include "Graphics.h"
+#include "Graphics12.h"
 #include "PathManager.h"
 #include "../Bindable/Camera.h"
 #include "../Bindable/Transform.h"
@@ -53,6 +54,19 @@ namespace Engine
 	{
 	}
 
+	void Graphics::DestroyInst()
+	{
+		if (m_pInst)
+		{
+			FinishDevice12(*m_pInst->pDeviceContext);
+
+			delete m_pInst;
+			m_pInst = nullptr;
+		}
+
+		DestroyDevice12();
+	}
+
 	bool Graphics::Init(HWND hWnd, int iWidth, int iHeight)
 	{
 		DXGI_SWAP_CHAIN_DESC desc = {};
@@ -87,7 +101,8 @@ namespace Engine
 		iFlags |= D3D11_CREATE_DEVICE_DEBUG;
 #endif
 
-		if (FAILED(D3D11CreateDeviceAndSwapChain(nullptr, D3D_DRIVER_TYPE_HARDWARE, 0, iFlags, nullptr, 0, D3D11_SDK_VERSION, &desc, &pSwapChain, &pDevice, nullptr, &pDeviceContext)))
+		if (!CreateDevice12(desc, &pSwapChain, &pDevice, &pDeviceContext)
+			&& FAILED(D3D11CreateDeviceAndSwapChain(nullptr, D3D_DRIVER_TYPE_HARDWARE, 0, iFlags, nullptr, 0, D3D11_SDK_VERSION, &desc, &pSwapChain, &pDevice, nullptr, &pDeviceContext)))
 		{
 			return false;
 		}
