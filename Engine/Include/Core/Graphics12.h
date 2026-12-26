@@ -29,7 +29,9 @@ namespace Engine
 		// outResources[i] is in COMMON and good until End. The same resource may be
 		// in the list more than once; nullptr stays nullptr. Textures only: a small
 		// D3D11 buffer is a piece of a bigger one and does not come out - give those to
-		// CreateShared or Upload instead. Each Begin/End pair is a
+		// CreateShared or Upload instead. Unbind render and depth targets that are in the
+		// list first and bind them again after End - D3D11 draws into a target that stayed
+		// bound are lost. Each Begin/End pair is a
 		// submission of its own, so keep them few. nullptr when it failed - then
 		// there is no End to call.
 		static ID3D12GraphicsCommandList6* Begin(ID3D11Resource* const* ppShared, UINT uCount, ID3D12Resource** outResources);
@@ -44,6 +46,7 @@ namespace Engine
 
 		// A structured buffer that never changes, for both APIs. Any thread. The data
 		// arrives with the next Begin or FlushUploads - before that nothing may read it.
+		// pp11 may be nullptr when only D3D12 reads it.
 		static bool CreateShared(const void* pData, UINT uCount, UINT uStride, ID3D12Resource** pp12, ID3D11Buffer** pp11);
 		static void FlushUploads();
 		// Takes the caller's references and lets go when the GPU is done. Any thread.

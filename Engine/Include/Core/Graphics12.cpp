@@ -563,23 +563,27 @@ namespace Engine
 		memcpy(pMapped, pData, static_cast<size_t>(uSize));
 		tPending.pFrom->Unmap(0, nullptr);
 
-		D3D11_RESOURCE_FLAGS tFlags = {};
-		tFlags.BindFlags = D3D11_BIND_SHADER_RESOURCE;
-		tFlags.MiscFlags = D3D11_RESOURCE_MISC_BUFFER_STRUCTURED;
-		tFlags.StructureByteStride = uStride;
-
-		ComPtr<ID3D11Buffer> pWrapped;
-		const HRESULT hr = g_pOn12->CreateWrappedResource(tPending.pTo.Get(), &tFlags, D3D12_RESOURCE_STATE_COMMON, D3D12_RESOURCE_STATE_COMMON, IID_PPV_ARGS(&pWrapped));
-
-		if (FAILED(hr))
+		if (pp11)
 		{
-			Complain("no shared buffer", hr);
-			return false;
+			D3D11_RESOURCE_FLAGS tFlags = {};
+			tFlags.BindFlags = D3D11_BIND_SHADER_RESOURCE;
+			tFlags.MiscFlags = D3D11_RESOURCE_MISC_BUFFER_STRUCTURED;
+			tFlags.StructureByteStride = uStride;
+
+			ComPtr<ID3D11Buffer> pWrapped;
+			const HRESULT hr = g_pOn12->CreateWrappedResource(tPending.pTo.Get(), &tFlags, D3D12_RESOURCE_STATE_COMMON, D3D12_RESOURCE_STATE_COMMON, IID_PPV_ARGS(&pWrapped));
+
+			if (FAILED(hr))
+			{
+				Complain("no shared buffer", hr);
+				return false;
+			}
+
+			tPending.pWrapped = pWrapped;
+			*pp11 = pWrapped.Detach();
 		}
 
-		tPending.pWrapped = pWrapped;
 		*pp12 = ComPtr<ID3D12Resource>(tPending.pTo).Detach();
-		*pp11 = pWrapped.Detach();
 
 		const std::lock_guard tGuard(g_tLock);
 		g_vecPending.push_back(std::move(tPending));
@@ -611,7 +615,10 @@ namespace Engine
 		// D3D11 keeps them from here on. Both sides only read, so they never go back.
 		for (const PendingUpload& tPending : vecPending)
 		{
-			g_pOn12->AcquireWrappedResources(tPending.pWrapped.GetAddressOf(), 1);
+			if (tPending.pWrapped)
+			{
+				g_pOn12->AcquireWrappedResources(tPending.pWrapped.GetAddressOf(), 1);
+			}
 		}
 
 		const std::lock_guard tGuard(g_tLock);
