@@ -29,19 +29,6 @@ namespace Engine
 		double s_fWaitMs = 0.0;					// game thread only
 		unsigned s_uImplicitSyncs = 0;			// game thread only
 
-		void WaitIdle()
-		{
-			// Not a plain WaitForSingleObject: DXGI may send the window a message
-			// from inside Present (mode switch, Alt+Enter), and SendMessage blocks
-			// the render thread until this thread answers. Only sent messages are
-			// answered here - posted ones stay for Window::Run.
-			while (MsgWaitForMultipleObjectsEx(1, &s_hIdle, INFINITE, QS_SENDMESSAGE, MWMO_INPUTAVAILABLE) == WAIT_OBJECT_0 + 1)
-			{
-				MSG msg;
-				PeekMessage(&msg, nullptr, 0, 0, PM_NOREMOVE | PM_QS_SENDMESSAGE);
-			}
-		}
-
 #ifdef _DEBUG
 		void ReportImplicitSync()
 		{
@@ -115,6 +102,19 @@ namespace Engine
 		return s_bInFlight ? uThread == s_uRenderThread : uThread == s_uGameThread;
 	}
 
+	void RenderThread::WaitFor(HANDLE hEvent)
+	{
+		// Not a plain WaitForSingleObject: DXGI may send the window a message
+		// from inside Present (mode switch, Alt+Enter), and SendMessage blocks
+		// the presenting thread until the window's thread answers. Only sent
+		// messages are answered here - posted ones stay for Window::Run.
+		while (MsgWaitForMultipleObjectsEx(1, &hEvent, INFINITE, QS_SENDMESSAGE, MWMO_INPUTAVAILABLE) == WAIT_OBJECT_0 + 1)
+		{
+			MSG msg;
+			PeekMessage(&msg, nullptr, 0, 0, PM_NOREMOVE | PM_QS_SENDMESSAGE);
+		}
+	}
+
 	void RenderThread::Sync()
 	{
 		if (!s_bInFlight.load(std::memory_order_relaxed) || GetCurrentThreadId() != s_uGameThread)
@@ -126,12 +126,12 @@ namespace Engine
 		QueryPerformanceFrequency(&tFreq);
 		QueryPerformanceCounter(&tBeg);
 
-		WaitIdle();
+		WaitFor(s_hIdle);
 
 		QueryPerformanceCounter(&tEnd);
 		s_fWaitMs += 1000.0 * (tEnd.QuadPart - tBeg.QuadPart) / tFreq.QuadPart;
 
-		// A message answered in WaitIdle may have come through here already.
+		// A message answered in WaitFor may have come through here already.
 		s_bInFlight = false;
 
 		std::vector<std::function<void()>> vecCommands;

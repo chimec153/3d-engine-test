@@ -264,6 +264,9 @@
     <ClCompile Include="Render\RenderThread.cpp">
       <Filter>09. Render</Filter>
     </ClCompile>
+    <ClCompile Include="Render\RhiThread.cpp">
+      <Filter>09. Render</Filter>
+    </ClCompile>
     <ClCompile Include="Render\MRT.cpp">
       <Filter>09. Render\01. MRT</Filter>
     </ClCompile>
@@ -648,6 +651,9 @@
       <Filter>09. Render</Filter>
     </ClInclude>
     <ClInclude Include="Render\RenderThread.h">
+      <Filter>09. Render</Filter>
+    </ClInclude>
+    <ClInclude Include="Render\RhiThread.h">
       <Filter>09. Render</Filter>
     </ClInclude>
     <ClInclude Include="Render\MRT.h">

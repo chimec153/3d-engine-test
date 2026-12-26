@@ -26,6 +26,7 @@ namespace Engine
 	class ENGINE_DLL RenderThread
 	{
 		friend class Window;
+		friend class RhiThread;
 
 	public:
 		// Takes effect at the top of the next frame.
@@ -57,6 +58,8 @@ namespace Engine
 		// Starts or stops the thread to match SetEnabled.
 		static void Apply();
 		static void Stop();
+		// WaitForSingleObject for a thread that may own a window.
+		static void WaitFor(HANDLE hEvent);
 		// Hands a frame over. False without a thread - the caller draws it.
 		static bool Submit(std::function<void()> fnFrame);
 		// Milliseconds spent in Sync since the last call.
