@@ -4,12 +4,14 @@
 #include "../Core/Window.h"
 #include <filesystem>
 #include <fstream>
+#include <sstream>
 
 namespace Engine
 {
 	// Disk cache of compiled bytecode, so a shader is compiled once per edit instead of once per run:
 	//   <shader folder>\Cache\<file>.<entry>.<target>.<flags>.cso = source key + bytecode hash + bytecode
 	// The key hashes the PREPROCESSED source, so editing an #included file (RainSplash -> TileBox -> shared) misses too.
+	// Without its #line lines: they hold the absolute path, and a cache shipped with the game must hit in any folder.
 	// One file per shader and flag set - an edit overwrites it instead of piling up, and Debug/Release running from the
 	// same folder do not evict each other. Any failure in here only means "compile as before".
 	namespace
@@ -40,7 +42,12 @@ namespace Engine
 				                        D3D_COMPILE_STANDARD_FILE_INCLUDE, &pText, &pError)))
 				return 0;
 			// The variant is hashed too: file names ignore case, so two entries could share one cache file.
-			return std::hash<std::string>{}(std::string(static_cast<const char*>(pText->GetBufferPointer()), pText->GetBufferSize()) + strVariant);
+			std::istringstream tText(std::string(static_cast<const char*>(pText->GetBufferPointer()), pText->GetBufferSize()));
+			std::string strKey, strLine;
+			while (std::getline(tText, strLine))
+				if (strLine.compare(0, 5, "#line") != 0)
+					strKey += strLine + '\n';
+			return std::hash<std::string>{}(strKey + strVariant);
 		}
 
 		bool ReadShaderCache(const std::filesystem::path& path, ShaderCacheKey uKey, CPtr<ID3DBlob>& outBlob)
