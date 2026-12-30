@@ -117,6 +117,8 @@ namespace Engine::Rhi
     {
     public:
         explicit Device(ID3D11Device* pDevice) : m_pDevice(pDevice) {}
+        Device(const Device&) = delete; // a copy would make its own constant buffers
+        Device& operator=(const Device&) = delete;
 
         // pData null: filled later with Commands::Write. An empty result means it failed.
         Buffer CreateBuffer(BufferUse eUse, const void* pData, size_t uBytes, std::uint32_t uStride)

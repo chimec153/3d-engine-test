@@ -154,6 +154,9 @@ namespace Engine::Rhi
             m_tAnyCompare = CreateSampler({ Filter::Linear, true });
         }
 
+        Device(const Device&) = delete; // a copy would hand out the same places for constants
+        Device& operator=(const Device&) = delete;
+
         // pData null: filled later with Commands::Write.
         Buffer CreateBuffer(BufferUse eUse, const void* pData, size_t uBytes, std::uint32_t)
         {
