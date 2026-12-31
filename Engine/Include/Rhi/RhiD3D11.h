@@ -38,14 +38,8 @@ namespace Engine::Rhi
     class Buffer
     {
     public:
-        // A structured buffer made outside this layer, for SetBuffer only.
-        static Buffer Wrap(ID3D11ShaderResourceView* pSrv)
-        {
-            Buffer t;
-            t.m_pSrv = pSrv;
-            return t;
-        }
-        explicit operator bool() const { return m_pBuffer || m_pSrv; }
+        explicit operator bool() const { return m_pBuffer != nullptr; }
+        ID3D11Buffer* Native() const { return m_pBuffer.Get(); }
 
     private:
         friend class Device;
