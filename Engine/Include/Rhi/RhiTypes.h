@@ -31,6 +31,11 @@ namespace Engine::Rhi
         Structured, // StructuredBuffer, SetBuffer
         Index       // 32 bit, SetIndexBuffer
     };
+    enum class DepthTest
+    {
+        LessEqual, // and writes
+        Equal      // no writes: colors only what an earlier pass left in front
+    };
     enum class Filter
     {
         Point,

@@ -38,7 +38,14 @@ namespace Engine::Rhi
     class Buffer
     {
     public:
-        explicit operator bool() const { return m_pBuffer != nullptr; }
+        // A structured buffer made outside this layer, for SetBuffer only.
+        static Buffer Wrap(ID3D11ShaderResourceView* pSrv)
+        {
+            Buffer t;
+            t.m_pSrv = pSrv;
+            return t;
+        }
+        explicit operator bool() const { return m_pBuffer || m_pSrv; }
 
     private:
         friend class Device;
@@ -81,7 +88,7 @@ namespace Engine::Rhi
         ComPtr<ID3D11SamplerState> m_pState;
     };
 
-    // Triangles, no culling, no blending, depth LESS_EQUAL with writes.
+    // Triangles, no culling, no blending.
     struct PipelineDesc
     {
         const Shader* pVS = nullptr;
@@ -89,6 +96,7 @@ namespace Engine::Rhi
         Format        eColor = Format::RGBA16F; // of the targets it draws to - D3D11 does not look
         Format        eDepth = Format::D32F;
         bool          bColor = true; // false: depth only
+        DepthTest     eTest = DepthTest::LessEqual;
     };
     class Pipeline
     {
@@ -195,7 +203,8 @@ namespace Engine::Rhi
         Pipeline CreatePipeline(const PipelineDesc& tDesc)
         {
             CD3D11_DEPTH_STENCIL_DESC tDepth(D3D11_DEFAULT);
-            tDepth.DepthFunc = D3D11_COMPARISON_LESS_EQUAL;
+            tDepth.DepthFunc = tDesc.eTest == DepthTest::Equal ? D3D11_COMPARISON_EQUAL : D3D11_COMPARISON_LESS_EQUAL;
+            tDepth.DepthWriteMask = tDesc.eTest == DepthTest::Equal ? D3D11_DEPTH_WRITE_MASK_ZERO : D3D11_DEPTH_WRITE_MASK_ALL;
             CD3D11_RASTERIZER_DESC tRaster(D3D11_DEFAULT);
             tRaster.CullMode = D3D11_CULL_NONE;
             Pipeline tOut;
@@ -309,6 +318,7 @@ namespace Engine::Rhi
             m_pContext->IASetIndexBuffer(tBuffer.m_pBuffer.Get(), DXGI_FORMAT_R32_UINT, 0);
         }
         void DrawIndexed(std::uint32_t uCount, std::uint32_t uFirst) { m_pContext->DrawIndexed(uCount, uFirst, 0); }
+        void Draw(std::uint32_t uVertices, std::uint32_t uInstances) { m_pContext->DrawInstanced(uVertices, uInstances, 0, 0); }
 
         void EndPass()
         {

@@ -102,7 +102,7 @@ namespace Engine::Rhi
         wgpu::Sampler m_tState;
     };
 
-    // Triangles, no culling, no blending, depth LESS_EQUAL with writes.
+    // Triangles, no culling, no blending.
     struct PipelineDesc
     {
         const Shader* pVS = nullptr;
@@ -110,6 +110,7 @@ namespace Engine::Rhi
         Format        eColor = Format::RGBA16F; // of the targets it draws to
         Format        eDepth = Format::D32F;
         bool          bColor = true; // false: depth only
+        DepthTest     eTest = DepthTest::LessEqual;
     };
     class Pipeline
     {
@@ -253,8 +254,8 @@ namespace Engine::Rhi
 
             wgpu::DepthStencilState tDepth;
             tDepth.format = Native(tDesc.eDepth);
-            tDepth.depthWriteEnabled = true;
-            tDepth.depthCompare = wgpu::CompareFunction::LessEqual;
+            tDepth.depthWriteEnabled = tDesc.eTest != DepthTest::Equal;
+            tDepth.depthCompare = tDesc.eTest == DepthTest::Equal ? wgpu::CompareFunction::Equal : wgpu::CompareFunction::LessEqual;
             wgpu::ColorTargetState tColor;
             tColor.format = Native(tDesc.eColor);
             wgpu::FragmentState tFragment;
@@ -404,23 +405,15 @@ namespace Engine::Rhi
         }
         void SetIndexBuffer(const Buffer& tBuffer) { m_tPass.SetIndexBuffer(tBuffer.m_tBuffer, wgpu::IndexFormat::Uint32); }
 
-        // ponytail: a new bind group for every draw. Keep them by contents when a renderer draws hundreds of times.
         void DrawIndexed(std::uint32_t uCount, std::uint32_t uFirst)
         {
-            assert(m_tPass && m_tPipeline);
-            std::vector<wgpu::BindGroupEntry> vecEntries;
-            for (const auto& [uBinding, tSlot] : m_tPipeline.m_mapSlots)
-            {
-                const auto it = m_mapBound.find(uBinding);
-                vecEntries.push_back(it == m_mapBound.end() ? m_tDevice.Zero(tSlot) : it->second);
-                vecEntries.back().binding = uBinding;
-            }
-            wgpu::BindGroupDescriptor t;
-            t.layout = m_tPipeline.m_tLayout;
-            t.entryCount = vecEntries.size();
-            t.entries = vecEntries.data();
-            m_tPass.SetBindGroup(0, m_tDevice.m_tDevice.CreateBindGroup(&t));
+            BindGroup();
             m_tPass.DrawIndexed(uCount, 1, uFirst);
+        }
+        void Draw(std::uint32_t uVertices, std::uint32_t uInstances)
+        {
+            BindGroup();
+            m_tPass.Draw(uVertices, uInstances);
         }
 
         void EndPass()
@@ -481,6 +474,23 @@ namespace Engine::Rhi
             if (!m_tEncoder)
                 m_tEncoder = m_tDevice.m_tDevice.CreateCommandEncoder();
             return m_tEncoder;
+        }
+        // ponytail: a new bind group for every draw. Keep them by contents when a renderer draws hundreds of times.
+        void BindGroup()
+        {
+            assert(m_tPass && m_tPipeline);
+            std::vector<wgpu::BindGroupEntry> vecEntries;
+            for (const auto& [uBinding, tSlot] : m_tPipeline.m_mapSlots)
+            {
+                const auto it = m_mapBound.find(uBinding);
+                vecEntries.push_back(it == m_mapBound.end() ? m_tDevice.Zero(tSlot) : it->second);
+                vecEntries.back().binding = uBinding;
+            }
+            wgpu::BindGroupDescriptor t;
+            t.layout = m_tPipeline.m_tLayout;
+            t.entryCount = vecEntries.size();
+            t.entries = vecEntries.data();
+            m_tPass.SetBindGroup(0, m_tDevice.m_tDevice.CreateBindGroup(&t));
         }
         void Bind(std::uint32_t uBinding, const wgpu::BindGroupEntry& t, bool bAny)
         {
