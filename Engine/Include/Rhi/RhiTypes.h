@@ -51,6 +51,7 @@ namespace Engine::Rhi
         Format eFormat = Format::RGBA8;
         bool   bTarget = false;  // a pass draws to it
         bool   bSampled = true;  // a shader reads it
+        int    iMips = 1;        // the pixels hold every mip, the largest first and no gaps
     };
     // Clamped unless bWrap. bCompare: LESS_EQUAL for SampleCmp. D3D11 answers 1 outside the texture; WebGPU has no border, so
     // there the shader has to check (the game's Tools/web/shaders.py adds it).

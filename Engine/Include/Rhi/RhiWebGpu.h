@@ -179,6 +179,7 @@ namespace Engine::Rhi
             const std::uint32_t     uWidth = static_cast<std::uint32_t>(tDesc.iWidth), uHeight = static_cast<std::uint32_t>(tDesc.iHeight);
             wgpu::TextureDescriptor t;
             t.size = { uWidth, uHeight, 1 };
+            t.mipLevelCount = static_cast<std::uint32_t>(tDesc.iMips);
             t.format = Native(tDesc.eFormat);
             t.usage = wgpu::TextureUsage::CopySrc | wgpu::TextureUsage::CopyDst | (tDesc.bTarget ? wgpu::TextureUsage::RenderAttachment : wgpu::TextureUsage::None)
                 | (tDesc.bSampled ? wgpu::TextureUsage::TextureBinding : wgpu::TextureUsage::None);
@@ -193,14 +194,19 @@ namespace Engine::Rhi
                 tView.aspect = IsDepth(tDesc.eFormat) ? wgpu::TextureAspect::DepthOnly : wgpu::TextureAspect::All;
                 tOut.m_tRead = tOut.m_tTexture.CreateView(&tView);
             }
-            if (pPixels)
+            const std::uint8_t* pMip = static_cast<const std::uint8_t*>(pPixels);
+            for (std::uint32_t i = 0; pPixels && i < t.mipLevelCount; ++i)
             {
+                const wgpu::Extent3D       tSize = { std::max(uWidth >> i, 1u), std::max(uHeight >> i, 1u), 1 };
                 wgpu::TexelCopyTextureInfo tTo;
                 tTo.texture = tOut.m_tTexture;
+                tTo.mipLevel = i;
                 wgpu::TexelCopyBufferLayout tRows;
-                tRows.bytesPerRow = uWidth * PixelBytes(tDesc.eFormat);
-                tRows.rowsPerImage = uHeight;
-                m_tDevice.GetQueue().WriteTexture(&tTo, pPixels, static_cast<size_t>(tRows.bytesPerRow) * uHeight, &tRows, &t.size);
+                tRows.bytesPerRow = tSize.width * PixelBytes(tDesc.eFormat);
+                tRows.rowsPerImage = tSize.height;
+                const size_t uBytes = static_cast<size_t>(tRows.bytesPerRow) * tSize.height;
+                m_tDevice.GetQueue().WriteTexture(&tTo, pMip, uBytes, &tRows, &tSize);
+                pMip += uBytes;
             }
             return tOut;
         }

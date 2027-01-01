@@ -9,6 +9,7 @@
 #include <d3d11.h>
 #include <wrl/client.h>
 
+#include <algorithm>
 #include <cassert>
 #include <cstring>
 #include <functional>
@@ -168,20 +169,28 @@ namespace Engine::Rhi
             };
             const Formats&               f = kFormats[static_cast<size_t>(tDesc.eFormat)];
             const bool                   bDepth = IsDepth(tDesc.eFormat);
-            const D3D11_SUBRESOURCE_DATA tData = { pPixels, static_cast<UINT>(tDesc.iWidth) * PixelBytes(tDesc.eFormat), 0 };
-            D3D11_TEXTURE2D_DESC         t = {};
+            std::vector<D3D11_SUBRESOURCE_DATA> vecData;
+            const std::uint8_t*                 pMip = static_cast<const std::uint8_t*>(pPixels);
+            for (int i = 0; pPixels && i < tDesc.iMips; ++i)
+            {
+                const UINT uRow = static_cast<UINT>((std::max)(tDesc.iWidth >> i, 1)) * PixelBytes(tDesc.eFormat);
+                vecData.push_back({ pMip, uRow, 0 });
+                pMip += static_cast<size_t>(uRow) * static_cast<size_t>((std::max)(tDesc.iHeight >> i, 1));
+            }
+            D3D11_TEXTURE2D_DESC t = {};
             t.Width = static_cast<UINT>(tDesc.iWidth);
             t.Height = static_cast<UINT>(tDesc.iHeight);
-            t.MipLevels = t.ArraySize = 1;
+            t.MipLevels = static_cast<UINT>(tDesc.iMips);
+            t.ArraySize = 1;
             t.Format = f.eTexture;
             t.SampleDesc.Count = 1;
             t.Usage = D3D11_USAGE_DEFAULT;
             t.BindFlags = (tDesc.bTarget ? bDepth ? D3D11_BIND_DEPTH_STENCIL : D3D11_BIND_RENDER_TARGET : 0u) | (tDesc.bSampled ? D3D11_BIND_SHADER_RESOURCE : 0u);
-            const CD3D11_SHADER_RESOURCE_VIEW_DESC tSrv(D3D11_SRV_DIMENSION_TEXTURE2D, f.eRead, 0, 1);
+            const CD3D11_SHADER_RESOURCE_VIEW_DESC tSrv(D3D11_SRV_DIMENSION_TEXTURE2D, f.eRead, 0, t.MipLevels);
             const CD3D11_DEPTH_STENCIL_VIEW_DESC   tDsv(D3D11_DSV_DIMENSION_TEXTURE2D, f.eDepth);
             ComPtr<ID3D11Texture2D>                p;
             Texture                                tOut;
-            if (FAILED(m_pDevice->CreateTexture2D(&t, pPixels ? &tData : nullptr, &p))
+            if (FAILED(m_pDevice->CreateTexture2D(&t, pPixels ? vecData.data() : nullptr, &p))
                 || (tDesc.bSampled && FAILED(m_pDevice->CreateShaderResourceView(p.Get(), &tSrv, &tOut.m_pSrv)))
                 || (tDesc.bTarget && !bDepth && FAILED(m_pDevice->CreateRenderTargetView(p.Get(), nullptr, &tOut.m_pRtv)))
                 || (tDesc.bTarget && bDepth && FAILED(m_pDevice->CreateDepthStencilView(p.Get(), &tDsv, &tOut.m_pDsv))))
