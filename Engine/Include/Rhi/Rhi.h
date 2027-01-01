@@ -3,5 +3,5 @@
 #ifdef __EMSCRIPTEN__
 #include "RhiWebGpu.h"
 #else
-#include "RhiD3D11.h"
+#include "RhiApi.h" // whoever makes the device adds RhiD3D11.h or RhiD3D12.h
 #endif

@@ -423,7 +423,9 @@
     <ClInclude Include="Core\Graphics.h" />
     <ClInclude Include="Core\Graphics12.h" />
     <ClInclude Include="Rhi\Rhi.h" />
+    <ClInclude Include="Rhi\RhiApi.h" />
     <ClInclude Include="Rhi\RhiD3D11.h" />
+    <ClInclude Include="Rhi\RhiD3D12.h" />
     <ClInclude Include="Rhi\RhiTypes.h" />
     <ClInclude Include="Rhi\RhiWebGpu.h" />
     <ClInclude Include="Core\Macro.h" />
