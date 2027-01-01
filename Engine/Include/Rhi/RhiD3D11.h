@@ -91,7 +91,7 @@ namespace Engine::Rhi
         ComPtr<ID3D11SamplerState> m_pState;
     };
 
-    // Triangles, no culling, no blending.
+    // Triangles, no culling.
     struct PipelineDesc
     {
         const Shader* pVS = nullptr;
@@ -101,11 +101,12 @@ namespace Engine::Rhi
         bool          bColor = true; // false: depth only
         DepthTest     eTest = DepthTest::LessEqual;
         std::optional<Format> oColor2; // of the second target, when there is one
+        bool          bBlend = false; // over what is there by the alpha, which is then stored as it is
     };
     class Pipeline
     {
     public:
-        explicit operator bool() const { return m_pVS && (m_pPS || !m_bColor) && m_pDepth && m_pRaster; }
+        explicit operator bool() const { return m_pVS && (m_pPS || !m_bColor) && m_pDepth && m_pRaster && (m_pBlend || !m_bBlend); }
 
     private:
         friend class Device;
@@ -114,7 +115,8 @@ namespace Engine::Rhi
         ComPtr<ID3D11PixelShader>       m_pPS;
         ComPtr<ID3D11DepthStencilState> m_pDepth;
         ComPtr<ID3D11RasterizerState>   m_pRaster;
-        bool                            m_bColor = true;
+        ComPtr<ID3D11BlendState>        m_pBlend;
+        bool                            m_bColor = true, m_bBlend = false;
     };
 
     struct PassDesc
@@ -166,6 +168,7 @@ namespace Engine::Rhi
                 { DXGI_FORMAT_R24G8_TYPELESS, DXGI_FORMAT_R24_UNORM_X8_TYPELESS, DXGI_FORMAT_D24_UNORM_S8_UINT },
                 { DXGI_FORMAT_R32_TYPELESS, DXGI_FORMAT_R32_FLOAT, DXGI_FORMAT_D32_FLOAT },
                 { DXGI_FORMAT_R32_FLOAT, DXGI_FORMAT_R32_FLOAT, DXGI_FORMAT_UNKNOWN },
+                { DXGI_FORMAT_R8_UNORM, DXGI_FORMAT_R8_UNORM, DXGI_FORMAT_UNKNOWN },
             };
             const Formats&               f = kFormats[static_cast<size_t>(tDesc.eFormat)];
             const bool                   bDepth = IsDepth(tDesc.eFormat);
@@ -232,6 +235,14 @@ namespace Engine::Rhi
             tOut.m_bColor = tDesc.bColor;
             m_pDevice->CreateDepthStencilState(&tDepth, &tOut.m_pDepth);
             m_pDevice->CreateRasterizerState(&tRaster, &tOut.m_pRaster);
+            if (tOut.m_bBlend = tDesc.bBlend)
+            {
+                CD3D11_BLEND_DESC tBlend(D3D11_DEFAULT);
+                tBlend.RenderTarget[0].BlendEnable = TRUE;
+                tBlend.RenderTarget[0].SrcBlend = D3D11_BLEND_SRC_ALPHA;
+                tBlend.RenderTarget[0].DestBlend = D3D11_BLEND_INV_SRC_ALPHA;
+                m_pDevice->CreateBlendState(&tBlend, &tOut.m_pBlend);
+            }
             return tOut;
         }
 
@@ -319,7 +330,7 @@ namespace Engine::Rhi
             m_pContext->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
             m_pContext->VSSetShader(tPipeline.m_pVS.Get(), nullptr, 0);
             m_pContext->PSSetShader(tPipeline.m_pPS.Get(), nullptr, 0);
-            m_pContext->OMSetBlendState(nullptr, nullptr, 0xFFFFFFFFu);
+            m_pContext->OMSetBlendState(tPipeline.m_pBlend.Get(), nullptr, 0xFFFFFFFFu);
             m_pContext->OMSetDepthStencilState(tPipeline.m_pDepth.Get(), 0);
             m_pContext->RSSetState(tPipeline.m_pRaster.Get());
         }
@@ -371,7 +382,7 @@ namespace Engine::Rhi
             SaveState();
             m_pContext->IASetIndexBuffer(tBuffer.m_pBuffer.Get(), DXGI_FORMAT_R32_UINT, 0);
         }
-        void DrawIndexed(std::uint32_t uCount, std::uint32_t uFirst) { m_pContext->DrawIndexed(uCount, uFirst, 0); }
+        void DrawIndexed(std::uint32_t uCount, std::uint32_t uFirst, std::uint32_t uInstances = 1) { m_pContext->DrawIndexedInstanced(uCount, uInstances, uFirst, 0, 0); }
         void Draw(std::uint32_t uVertices, std::uint32_t uInstances) { m_pContext->DrawInstanced(uVertices, uInstances, 0, 0); }
 
         void EndPass()

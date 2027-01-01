@@ -22,10 +22,11 @@ namespace Engine::Rhi
         RGBA32F,
         D24S8,
         D32F,
-        R32F // WebGPU: only textureLoad reads it (kind "load")
+        R32F, // WebGPU: only textureLoad reads it (kind "load")
+        R8    // not for Commands::Read
     };
     constexpr bool IsDepth(Format eFormat) { return eFormat == Format::D24S8 || eFormat == Format::D32F; }
-    constexpr std::uint32_t PixelBytes(Format eFormat) { return eFormat == Format::RGBA32F ? 16u : eFormat == Format::RGBA16F ? 8u : 4u; }
+    constexpr std::uint32_t PixelBytes(Format eFormat) { return eFormat == Format::RGBA32F ? 16u : eFormat == Format::RGBA16F ? 8u : eFormat == Format::R8 ? 1u : 4u; }
 
     enum class BufferUse
     {
