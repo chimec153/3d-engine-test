@@ -15,6 +15,7 @@
 #include <cstring>
 #include <functional>
 #include <map>
+#include <memory>
 #include <sstream>
 #include <string>
 #include <string_view>
@@ -117,12 +118,12 @@ namespace Engine::Rhi
     class Pipeline
     {
     public:
-        explicit operator bool() const { return m_tPipeline != nullptr; }
+        explicit operator bool() const { return m_pPipeline != nullptr; }
 
     private:
         friend class Device;
         friend class Commands;
-        wgpu::RenderPipeline  m_tPipeline;
+        std::shared_ptr<wgpu::RenderPipeline> m_pPipeline; // empty inside: still being made (Device::fnPipelineFailed)
         wgpu::BindGroupLayout m_tLayout;
         Slots                 m_mapSlots;
     };
@@ -226,6 +227,11 @@ namespace Engine::Rhi
             return tOut;
         }
 
+        // Set: pipelines are made at the same time in the background, which starts a page seconds sooner, and this hears of one that could not be made.
+        // Draws with a pipeline that is not there yet are left out - Busy() says whether there is one.
+        std::function<void(const std::string&)> fnPipelineFailed;
+        bool Busy() const { return *m_pMaking > 0; }
+
         Pipeline CreatePipeline(const PipelineDesc& tDesc)
         {
             Pipeline tOut;
@@ -284,12 +290,26 @@ namespace Engine::Rhi
             t.vertex.module = tDesc.pVS->m_tModule;
             t.fragment = tDesc.pPS ? &tFragment : nullptr;
             t.depthStencil = tDesc.eTest == DepthTest::None ? nullptr : &tDepth;
-            tOut.m_tPipeline = m_tDevice.CreateRenderPipeline(&t);
+            tOut.m_pPipeline = std::make_shared<wgpu::RenderPipeline>();
+            if (!fnPipelineFailed)
+            {
+                *tOut.m_pPipeline = m_tDevice.CreateRenderPipeline(&t);
+                return tOut;
+            }
+            ++*m_pMaking;
+            m_tDevice.CreateRenderPipelineAsync(&t, wgpu::CallbackMode::AllowSpontaneous,
+                                                [pMade = tOut.m_pPipeline, pMaking = m_pMaking, fnFailed = fnPipelineFailed](wgpu::CreatePipelineAsyncStatus eStatus, wgpu::RenderPipeline tPipeline, wgpu::StringView strWhy) {
+                                                    --*pMaking;
+                                                    *pMade = std::move(tPipeline);
+                                                    if (eStatus != wgpu::CreatePipelineAsyncStatus::Success && eStatus != wgpu::CreatePipelineAsyncStatus::CallbackCancelled)
+                                                        fnFailed(std::string(strWhy.data, strWhy.length));
+                                                });
             return tOut;
         }
 
     private:
         friend class Commands;
+        std::shared_ptr<int> m_pMaking = std::make_shared<int>(0);
         static constexpr std::uint64_t kConstantBytes = 65536, kConstantAlign = 256;
 
         static wgpu::TextureFormat Native(Format eFormat)
@@ -412,7 +432,8 @@ namespace Engine::Rhi
         {
             assert(m_tPass);
             m_tPipeline = tPipeline;
-            m_tPass.SetPipeline(tPipeline.m_tPipeline);
+            if (tPipeline && *tPipeline.m_pPipeline)
+                m_tPass.SetPipeline(*tPipeline.m_pPipeline);
         }
 
         // SetConstants copies: a second call in the same pass or frame does not change what was drawn before it.
@@ -441,13 +462,13 @@ namespace Engine::Rhi
 
         void DrawIndexed(std::uint32_t uCount, std::uint32_t uFirst, std::uint32_t uInstances = 1)
         {
-            BindGroup();
-            m_tPass.DrawIndexed(uCount, uInstances, uFirst);
+            if (BindGroup())
+                m_tPass.DrawIndexed(uCount, uInstances, uFirst);
         }
         void Draw(std::uint32_t uVertices, std::uint32_t uInstances)
         {
-            BindGroup();
-            m_tPass.Draw(uVertices, uInstances);
+            if (BindGroup())
+                m_tPass.Draw(uVertices, uInstances);
         }
 
         void EndPass()
@@ -510,9 +531,11 @@ namespace Engine::Rhi
             return m_tEncoder;
         }
         // ponytail: a new bind group for every draw. Keep them by contents when a renderer draws hundreds of times.
-        void BindGroup()
+        bool BindGroup() // false: the pipeline is still being made
         {
             assert(m_tPass && m_tPipeline);
+            if (!*m_tPipeline.m_pPipeline)
+                return false;
             std::vector<wgpu::BindGroupEntry> vecEntries;
             for (const auto& [uBinding, tSlot] : m_tPipeline.m_mapSlots)
             {
@@ -525,6 +548,7 @@ namespace Engine::Rhi
             t.entryCount = vecEntries.size();
             t.entries = vecEntries.data();
             m_tPass.SetBindGroup(0, m_tDevice.m_tDevice.CreateBindGroup(&t));
+            return true;
         }
         void Bind(std::uint32_t uBinding, const wgpu::BindGroupEntry& t, bool bAny)
         {
