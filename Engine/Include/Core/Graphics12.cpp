@@ -307,7 +307,11 @@ namespace Engine
 		IUnknown* const apQueue[] = { pQueue.Get() };
 		ComPtr<ID3D11Device> pDevice11;
 		ComPtr<ID3D11DeviceContext> pContext11;
-		hr = D3D11On12CreateDevice(pDevice12.Get(), D3D11_CREATE_DEVICE_BGRA_SUPPORT, nullptr, 0, apQueue, 1, 0, &pDevice11, &pContext11, nullptr);
+		// Without its worker thread: taking a resource out (Unwrap, Return) only waits until that thread is idle and then
+		// touches the resource states with no lock, while a loading thread creating a texture wakes it. That crashed 6 of
+		// 40 starts in d3d11on12.dll (AddResourceToResidencySet).
+		const UINT uFlags = D3D11_CREATE_DEVICE_BGRA_SUPPORT | D3D11_CREATE_DEVICE_PREVENT_INTERNAL_THREADING_OPTIMIZATIONS;
+		hr = D3D11On12CreateDevice(pDevice12.Get(), uFlags, nullptr, 0, apQueue, 1, 0, &pDevice11, &pContext11, nullptr);
 
 		if (FAILED(hr))
 		{
