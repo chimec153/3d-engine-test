@@ -25,7 +25,7 @@ namespace Engine::Rhi
 {
     struct Slot
     {
-        std::string                strKind; // uniform, storage, float, depth, sampler, compare
+        std::string                strKind; // uniform, storage, float, load (read only with textureLoad), depth, sampler, compare
         wgpu::TextureViewDimension eShape = wgpu::TextureViewDimension::e2D;
         wgpu::ShaderStage          eStages = wgpu::ShaderStage::None;
     };
@@ -106,11 +106,12 @@ namespace Engine::Rhi
     struct PipelineDesc
     {
         const Shader* pVS = nullptr;
-        const Shader* pPS = nullptr;
+        const Shader* pPS = nullptr; // may be null when bColor is false
         Format        eColor = Format::RGBA16F; // of the targets it draws to
         Format        eDepth = Format::D32F;
         bool          bColor = true; // false: depth only
         DepthTest     eTest = DepthTest::LessEqual;
+        std::optional<Format> oColor2; // of the second target, when there is one
     };
     class Pipeline
     {
@@ -132,6 +133,8 @@ namespace Engine::Rhi
         std::optional<std::array<float, 4>> oClearColor; // empty: draw over what is there
         std::optional<float>                oClearDepth;
         Viewport                            tViewport;
+        const Texture*                      pColor2 = nullptr; // a second target, next to pColor
+        std::optional<std::array<float, 4>> oClearColor2;
     };
 
     class Device
@@ -207,6 +210,8 @@ namespace Engine::Rhi
             wgpu::SamplerDescriptor t; // clamped
             t.magFilter = t.minFilter = tDesc.eFilter == Filter::Linear ? wgpu::FilterMode::Linear : wgpu::FilterMode::Nearest;
             t.mipmapFilter = tDesc.eFilter == Filter::Linear && !tDesc.bCompare ? wgpu::MipmapFilterMode::Linear : wgpu::MipmapFilterMode::Nearest;
+            if (tDesc.bWrap)
+                t.addressModeU = t.addressModeV = t.addressModeW = wgpu::AddressMode::Repeat;
             if (tDesc.bCompare)
                 t.compare = wgpu::CompareFunction::LessEqual;
             Sampler tOut;
@@ -217,10 +222,10 @@ namespace Engine::Rhi
         Pipeline CreatePipeline(const PipelineDesc& tDesc)
         {
             Pipeline tOut;
-            if (!tDesc.pVS || !*tDesc.pVS || !tDesc.pPS || !*tDesc.pPS)
+            if (!tDesc.pVS || !*tDesc.pVS || (tDesc.pPS ? !*tDesc.pPS : tDesc.bColor))
                 return tOut;
             for (const auto& [pShader, eStage] : { std::pair(tDesc.pVS, wgpu::ShaderStage::Vertex), std::pair(tDesc.pPS, wgpu::ShaderStage::Fragment) })
-                for (const auto& [uBinding, tSlot] : pShader->m_mapSlots)
+                for (const auto& [uBinding, tSlot] : pShader ? pShader->m_mapSlots : Slots{})
                 {
                     Slot& t = tOut.m_mapSlots.try_emplace(uBinding, tSlot).first->second;
                     assert(t.strKind == tSlot.strKind && t.eShape == tSlot.eShape);
@@ -240,7 +245,8 @@ namespace Engine::Rhi
                     t.sampler.type = tSlot.strKind == "compare" ? wgpu::SamplerBindingType::Comparison : wgpu::SamplerBindingType::Filtering;
                 else
                 {
-                    t.texture.sampleType = tSlot.strKind == "depth" ? wgpu::TextureSampleType::Depth : wgpu::TextureSampleType::Float;
+                    t.texture.sampleType = tSlot.strKind == "depth" ? wgpu::TextureSampleType::Depth
+                        : tSlot.strKind == "load" ? wgpu::TextureSampleType::UnfilterableFloat : wgpu::TextureSampleType::Float;
                     t.texture.viewDimension = tSlot.eShape;
                 }
             }
@@ -255,18 +261,19 @@ namespace Engine::Rhi
             wgpu::DepthStencilState tDepth;
             tDepth.format = Native(tDesc.eDepth);
             tDepth.depthWriteEnabled = tDesc.eTest != DepthTest::Equal;
-            tDepth.depthCompare = tDesc.eTest == DepthTest::Equal ? wgpu::CompareFunction::Equal : wgpu::CompareFunction::LessEqual;
-            wgpu::ColorTargetState tColor;
-            tColor.format = Native(tDesc.eColor);
+            tDepth.depthCompare = tDesc.eTest == DepthTest::Equal ? wgpu::CompareFunction::Equal : tDesc.eTest == DepthTest::Less ? wgpu::CompareFunction::Less : wgpu::CompareFunction::LessEqual;
+            wgpu::ColorTargetState atColor[2];
+            atColor[0].format = Native(tDesc.eColor);
+            atColor[1].format = Native(tDesc.oColor2.value_or(tDesc.eColor));
             wgpu::FragmentState tFragment;
-            tFragment.module = tDesc.pPS->m_tModule;
-            tFragment.targetCount = tDesc.bColor ? 1 : 0;
-            tFragment.targets = tDesc.bColor ? &tColor : nullptr;
+            tFragment.module = tDesc.pPS ? tDesc.pPS->m_tModule : nullptr;
+            tFragment.targetCount = !tDesc.bColor ? 0 : tDesc.oColor2 ? 2 : 1;
+            tFragment.targets = tDesc.bColor ? atColor : nullptr;
             wgpu::RenderPipelineDescriptor t;
             t.layout = m_tDevice.CreatePipelineLayout(&tLayout);
             t.vertex.module = tDesc.pVS->m_tModule;
-            t.fragment = &tFragment;
-            t.depthStencil = &tDepth;
+            t.fragment = tDesc.pPS ? &tFragment : nullptr;
+            t.depthStencil = tDesc.eTest == DepthTest::None ? nullptr : &tDepth;
             tOut.m_tPipeline = m_tDevice.CreateRenderPipeline(&t);
             return tOut;
         }
@@ -278,7 +285,7 @@ namespace Engine::Rhi
         static wgpu::TextureFormat Native(Format eFormat)
         {
             static constexpr wgpu::TextureFormat kFormats[] = { wgpu::TextureFormat::RGBA8Unorm, wgpu::TextureFormat::RGBA16Float, wgpu::TextureFormat::RGBA32Float,
-                                                                wgpu::TextureFormat::Depth24PlusStencil8, wgpu::TextureFormat::Depth32Float };
+                                                                wgpu::TextureFormat::Depth24PlusStencil8, wgpu::TextureFormat::Depth32Float, wgpu::TextureFormat::R32Float };
             return kFormats[static_cast<size_t>(eFormat)];
         }
 
@@ -291,7 +298,7 @@ namespace Engine::Rhi
             {
                 wgpu::BufferDescriptor t;
                 t.size = kConstantBytes;
-                t.usage = wgpu::BufferUsage::Uniform | wgpu::BufferUsage::CopyDst;
+                t.usage = wgpu::BufferUsage::Uniform | wgpu::BufferUsage::Storage | wgpu::BufferUsage::CopyDst; // SetData too
                 m_tConstants = m_tDevice.CreateBuffer(&t);
                 m_uConstants = 0;
             }
@@ -346,14 +353,18 @@ namespace Engine::Rhi
         void BeginPass(const PassDesc& tDesc)
         {
             assert(!m_tPass);
-            wgpu::RenderPassColorAttachment tColor;
-            if (tDesc.pColor)
+            wgpu::RenderPassColorAttachment atColor[2];
+            size_t                          uColors = 0;
+            for (const auto& [pTarget, oClear] : { std::pair(tDesc.pColor, tDesc.oClearColor), std::pair(tDesc.pColor2, tDesc.oClearColor2) })
             {
-                tColor.view = tDesc.pColor->m_tTarget;
-                tColor.loadOp = tDesc.oClearColor ? wgpu::LoadOp::Clear : wgpu::LoadOp::Load;
+                if (!pTarget)
+                    break;
+                wgpu::RenderPassColorAttachment& tColor = atColor[uColors++];
+                tColor.view = pTarget->m_tTarget;
+                tColor.loadOp = oClear ? wgpu::LoadOp::Clear : wgpu::LoadOp::Load;
                 tColor.storeOp = wgpu::StoreOp::Store;
-                if (tDesc.oClearColor)
-                    tColor.clearValue = { (*tDesc.oClearColor)[0], (*tDesc.oClearColor)[1], (*tDesc.oClearColor)[2], (*tDesc.oClearColor)[3] };
+                if (oClear)
+                    tColor.clearValue = { (*oClear)[0], (*oClear)[1], (*oClear)[2], (*oClear)[3] };
             }
             wgpu::RenderPassDepthStencilAttachment tDepth;
             if (tDesc.pDepth)
@@ -369,8 +380,8 @@ namespace Engine::Rhi
                 }
             }
             wgpu::RenderPassDescriptor t;
-            t.colorAttachmentCount = tDesc.pColor ? 1 : 0;
-            t.colorAttachments = tDesc.pColor ? &tColor : nullptr;
+            t.colorAttachmentCount = uColors;
+            t.colorAttachments = uColors ? atColor : nullptr;
             t.depthStencilAttachment = tDesc.pDepth ? &tDepth : nullptr;
             m_tPass = Encoder().BeginRenderPass(&t);
             m_tPass.SetViewport(tDesc.tViewport.fX, tDesc.tViewport.fY, tDesc.tViewport.fWidth, tDesc.tViewport.fHeight, 0.f, 1.f);
@@ -385,6 +396,8 @@ namespace Engine::Rhi
 
         // SetConstants copies: a second call in the same pass or frame does not change what was drawn before it.
         void SetConstants(std::uint32_t uSlot, const void* pData, size_t uBytes) { m_mapBound[uSlot] = m_tDevice.Constants(pData, uBytes); }
+        // The same for a structured buffer. Up to 64 KB.
+        void SetData(std::uint32_t uSlot, const void* pData, size_t uBytes, std::uint32_t) { m_mapBound[kTextures + uSlot] = m_tDevice.Constants(pData, uBytes); }
         void SetBuffer(std::uint32_t uSlot, const Buffer& tBuffer)
         {
             wgpu::BindGroupEntry t;

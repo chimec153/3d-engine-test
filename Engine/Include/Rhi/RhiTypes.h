@@ -21,7 +21,8 @@ namespace Engine::Rhi
         RGBA16F,
         RGBA32F,
         D24S8,
-        D32F
+        D32F,
+        R32F // WebGPU: only textureLoad reads it (kind "load")
     };
     constexpr bool IsDepth(Format eFormat) { return eFormat == Format::D24S8 || eFormat == Format::D32F; }
     constexpr std::uint32_t PixelBytes(Format eFormat) { return eFormat == Format::RGBA32F ? 16u : eFormat == Format::RGBA16F ? 8u : 4u; }
@@ -34,7 +35,9 @@ namespace Engine::Rhi
     enum class DepthTest
     {
         LessEqual, // and writes
-        Equal      // no writes: colors only what an earlier pass left in front
+        Equal,     // no writes: colors only what an earlier pass left in front
+        Less,      // and writes
+        None       // the pass has no depth target
     };
     enum class Filter
     {
@@ -49,12 +52,13 @@ namespace Engine::Rhi
         bool   bTarget = false;  // a pass draws to it
         bool   bSampled = true;  // a shader reads it
     };
-    // Clamped. bCompare: LESS_EQUAL for SampleCmp. D3D11 answers 1 outside the texture; WebGPU has no border, so
+    // Clamped unless bWrap. bCompare: LESS_EQUAL for SampleCmp. D3D11 answers 1 outside the texture; WebGPU has no border, so
     // there the shader has to check (the game's Tools/web/shaders.py adds it).
     struct SamplerDesc
     {
         Filter eFilter = Filter::Point;
         bool   bCompare = false;
+        bool   bWrap = false;
     };
     struct Viewport
     {

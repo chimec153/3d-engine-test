@@ -38,8 +38,16 @@ namespace Engine::Rhi
     class Buffer
     {
     public:
-        explicit operator bool() const { return m_pBuffer != nullptr; }
+        // A structured buffer made outside this layer. Only SetBuffer.
+        static Buffer Wrap(ID3D11ShaderResourceView* pSrv)
+        {
+            Buffer t;
+            t.m_pSrv = pSrv;
+            return t;
+        }
+        explicit operator bool() const { return m_pBuffer || m_pSrv; }
         ID3D11Buffer* Native() const { return m_pBuffer.Get(); }
+        ID3D11ShaderResourceView* Srv() const { return m_pSrv.Get(); } // for a renderer that still binds it itself
 
     private:
         friend class Device;
@@ -86,16 +94,17 @@ namespace Engine::Rhi
     struct PipelineDesc
     {
         const Shader* pVS = nullptr;
-        const Shader* pPS = nullptr;
+        const Shader* pPS = nullptr; // may be null when bColor is false
         Format        eColor = Format::RGBA16F; // of the targets it draws to - D3D11 does not look
         Format        eDepth = Format::D32F;
         bool          bColor = true; // false: depth only
         DepthTest     eTest = DepthTest::LessEqual;
+        std::optional<Format> oColor2; // of the second target, when there is one
     };
     class Pipeline
     {
     public:
-        explicit operator bool() const { return m_pVS && m_pPS && m_pDepth && m_pRaster; }
+        explicit operator bool() const { return m_pVS && (m_pPS || !m_bColor) && m_pDepth && m_pRaster; }
 
     private:
         friend class Device;
@@ -104,6 +113,7 @@ namespace Engine::Rhi
         ComPtr<ID3D11PixelShader>       m_pPS;
         ComPtr<ID3D11DepthStencilState> m_pDepth;
         ComPtr<ID3D11RasterizerState>   m_pRaster;
+        bool                            m_bColor = true;
     };
 
     struct PassDesc
@@ -113,6 +123,8 @@ namespace Engine::Rhi
         std::optional<std::array<float, 4>> oClearColor; // empty: draw over what is there
         std::optional<float>                oClearDepth;
         Viewport                            tViewport;
+        const Texture*                      pColor2 = nullptr; // a second target, next to pColor
+        std::optional<std::array<float, 4>> oClearColor2;
     };
 
     class Device
@@ -152,6 +164,7 @@ namespace Engine::Rhi
                 { DXGI_FORMAT_R32G32B32A32_FLOAT, DXGI_FORMAT_R32G32B32A32_FLOAT, DXGI_FORMAT_UNKNOWN },
                 { DXGI_FORMAT_R24G8_TYPELESS, DXGI_FORMAT_R24_UNORM_X8_TYPELESS, DXGI_FORMAT_D24_UNORM_S8_UINT },
                 { DXGI_FORMAT_R32_TYPELESS, DXGI_FORMAT_R32_FLOAT, DXGI_FORMAT_D32_FLOAT },
+                { DXGI_FORMAT_R32_FLOAT, DXGI_FORMAT_R32_FLOAT, DXGI_FORMAT_UNKNOWN },
             };
             const Formats&               f = kFormats[static_cast<size_t>(tDesc.eFormat)];
             const bool                   bDepth = IsDepth(tDesc.eFormat);
@@ -181,6 +194,8 @@ namespace Engine::Rhi
             CD3D11_SAMPLER_DESC t(D3D11_DEFAULT); // clamped
             const bool          bLinear = tDesc.eFilter == Filter::Linear;
             t.Filter = bLinear ? D3D11_FILTER_MIN_MAG_MIP_LINEAR : D3D11_FILTER_MIN_MAG_MIP_POINT;
+            if (tDesc.bWrap)
+                t.AddressU = t.AddressV = t.AddressW = D3D11_TEXTURE_ADDRESS_WRAP;
             if (tDesc.bCompare)
             {
                 t.Filter = bLinear ? D3D11_FILTER_COMPARISON_MIN_MAG_LINEAR_MIP_POINT : D3D11_FILTER_COMPARISON_MIN_MAG_MIP_POINT;
@@ -197,13 +212,15 @@ namespace Engine::Rhi
         Pipeline CreatePipeline(const PipelineDesc& tDesc)
         {
             CD3D11_DEPTH_STENCIL_DESC tDepth(D3D11_DEFAULT);
-            tDepth.DepthFunc = tDesc.eTest == DepthTest::Equal ? D3D11_COMPARISON_EQUAL : D3D11_COMPARISON_LESS_EQUAL;
+            tDepth.DepthFunc = tDesc.eTest == DepthTest::Equal ? D3D11_COMPARISON_EQUAL : tDesc.eTest == DepthTest::Less ? D3D11_COMPARISON_LESS : D3D11_COMPARISON_LESS_EQUAL;
+            tDepth.DepthEnable = tDesc.eTest != DepthTest::None;
             tDepth.DepthWriteMask = tDesc.eTest == DepthTest::Equal ? D3D11_DEPTH_WRITE_MASK_ZERO : D3D11_DEPTH_WRITE_MASK_ALL;
             CD3D11_RASTERIZER_DESC tRaster(D3D11_DEFAULT);
             tRaster.CullMode = D3D11_CULL_NONE;
             Pipeline tOut;
             tOut.m_pVS = tDesc.pVS ? tDesc.pVS->m_pVS : nullptr;
             tOut.m_pPS = tDesc.pPS ? tDesc.pPS->m_pPS : nullptr;
+            tOut.m_bColor = tDesc.bColor;
             m_pDevice->CreateDepthStencilState(&tDepth, &tOut.m_pDepth);
             m_pDevice->CreateRasterizerState(&tRaster, &tOut.m_pRaster);
             return tOut;
@@ -221,9 +238,27 @@ namespace Engine::Rhi
             }
             return p.Get();
         }
+        // Grows by doubling, so a slot settles on one buffer.
+        const Buffer& Data(std::uint32_t uSlot, size_t uBytes, std::uint32_t uStride)
+        {
+            auto& [tBuffer, uHas] = m_mapData[{ uSlot, uStride }];
+            if (uHas < uBytes)
+            {
+                size_t uCount = 1;
+                while (uCount * uStride < uBytes)
+                    uCount *= 2;
+                uHas = uCount * uStride;
+                const CD3D11_BUFFER_DESC t(static_cast<UINT>(uHas), D3D11_BIND_SHADER_RESOURCE, D3D11_USAGE_DYNAMIC, D3D11_CPU_ACCESS_WRITE, D3D11_RESOURCE_MISC_BUFFER_STRUCTURED, uStride);
+                tBuffer = {};
+                if (FAILED(m_pDevice->CreateBuffer(&t, nullptr, &tBuffer.m_pBuffer)) || FAILED(m_pDevice->CreateShaderResourceView(tBuffer.m_pBuffer.Get(), nullptr, &tBuffer.m_pSrv)))
+                    tBuffer = {};
+            }
+            return tBuffer;
+        }
 
         ComPtr<ID3D11Device>                                            m_pDevice;
         std::map<std::pair<std::uint32_t, size_t>, ComPtr<ID3D11Buffer>> m_mapConstants; // by slot and size, so two slots never share one
+        std::map<std::pair<std::uint32_t, std::uint32_t>, std::pair<Buffer, size_t>> m_mapData; // by slot and stride
     };
 
     // Made where the drawing happens and not kept: with the RHI thread on, the engine's context changes.
@@ -255,12 +290,15 @@ namespace Engine::Rhi
             m_pContext->RSGetViewports(&m_tOldTargets.uViewports, m_tOldTargets.atViewports);
 
             ID3D11RenderTargetView* const pColor = tDesc.pColor ? tDesc.pColor->m_pRtv.Get() : nullptr;
+            ID3D11RenderTargetView* const apColor[2] = { pColor, tDesc.pColor2 ? tDesc.pColor2->m_pRtv.Get() : nullptr };
             ID3D11DepthStencilView* const pDepth = tDesc.pDepth ? tDesc.pDepth->m_pDsv.Get() : nullptr;
             const D3D11_VIEWPORT          tView = { tDesc.tViewport.fX, tDesc.tViewport.fY, tDesc.tViewport.fWidth, tDesc.tViewport.fHeight, 0.f, 1.f };
-            m_pContext->OMSetRenderTargets(pColor ? 1u : 0u, pColor ? &pColor : nullptr, pDepth);
+            m_pContext->OMSetRenderTargets(apColor[1] ? 2u : pColor ? 1u : 0u, apColor, pDepth);
             m_pContext->RSSetViewports(1, &tView);
             if (pColor && tDesc.oClearColor)
                 m_pContext->ClearRenderTargetView(pColor, tDesc.oClearColor->data());
+            if (apColor[1] && tDesc.oClearColor2)
+                m_pContext->ClearRenderTargetView(apColor[1], tDesc.oClearColor2->data());
             if (pDepth && tDesc.oClearDepth)
                 m_pContext->ClearDepthStencilView(pDepth, D3D11_CLEAR_DEPTH, *tDesc.oClearDepth, 0);
         }
@@ -291,6 +329,19 @@ namespace Engine::Rhi
             m_pContext->UpdateSubresource(p, 0, nullptr, pData, 0, 0);
             m_pContext->VSSetConstantBuffers(uSlot, 1, &p);
             m_pContext->PSSetConstantBuffers(uSlot, 1, &p);
+        }
+        // The same for a structured buffer. Up to 64 KB, what the web backend takes.
+        void SetData(std::uint32_t uSlot, const void* pData, size_t uBytes, std::uint32_t uStride)
+        {
+            assert(uBytes <= 65536);
+            const Buffer&            t = m_tDevice.Data(uSlot, uBytes, uStride);
+            D3D11_MAPPED_SUBRESOURCE m = {};
+            if (t && SUCCEEDED(m_pContext->Map(t.m_pBuffer.Get(), 0, D3D11_MAP_WRITE_DISCARD, 0, &m)))
+            {
+                std::memcpy(m.pData, pData, uBytes);
+                m_pContext->Unmap(t.m_pBuffer.Get(), 0);
+            }
+            SetView(uSlot, t.m_pSrv.Get());
         }
         void SetBuffer(std::uint32_t uSlot, const Buffer& tBuffer) { SetView(uSlot, tBuffer.m_pSrv.Get()); }
         void SetTexture(std::uint32_t uSlot, const Texture& tTexture) { SetView(uSlot, tTexture.m_pSrv.Get()); } // empty: nothing bound, reads 0
