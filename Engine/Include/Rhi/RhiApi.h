@@ -73,7 +73,7 @@ namespace Engine::Rhi
         using Handle::Handle;
     };
 
-    // Triangles, no culling, no blending.
+    // Triangles, no culling.
     struct PipelineDesc
     {
         const Shader* pVS = nullptr;
@@ -83,6 +83,7 @@ namespace Engine::Rhi
         bool          bColor = true; // false: depth only
         DepthTest     eTest = DepthTest::LessEqual;
         std::optional<Format> oColor2; // of the second target, when there is one
+        bool          bBlend = false; // over what is there by the alpha, which is then stored as it is
     };
 
     struct PassDesc
@@ -119,12 +120,15 @@ namespace Engine::Rhi
         virtual void SetTexture(std::uint32_t uSlot, const Texture& tTexture) = 0; // empty: nothing bound, reads 0
         virtual void SetSampler(std::uint32_t uSlot, const Sampler& tSampler) = 0;
         virtual void SetIndexBuffer(const Buffer& tBuffer) = 0;
-        virtual void DrawIndexed(std::uint32_t uCount, std::uint32_t uFirst) = 0;
+        void DrawIndexed(std::uint32_t uCount, std::uint32_t uFirst, std::uint32_t uInstances = 1) { DrawIndexedInstanced(uCount, uFirst, uInstances); }
         virtual void Draw(std::uint32_t uVertices, std::uint32_t uInstances) = 0;
         virtual void EndPass() = 0;
 
         // Rows without gaps. Outside a pass. Here fnDone runs before this returns; on the web, later. Empty: it failed.
         virtual void Read(const Texture& tTexture, const std::function<void(std::vector<std::uint8_t>)>& fnDone) = 0;
+
+    protected:
+        virtual void DrawIndexedInstanced(std::uint32_t uCount, std::uint32_t uFirst, std::uint32_t uInstances) = 0; // a virtual function must not have a default argument
     };
 
     // Create* works from any thread. An empty result means it failed.

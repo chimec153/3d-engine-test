@@ -102,7 +102,7 @@ namespace Engine::Rhi
         wgpu::Sampler m_tState;
     };
 
-    // Triangles, no culling, no blending.
+    // Triangles, no culling.
     struct PipelineDesc
     {
         const Shader* pVS = nullptr;
@@ -112,6 +112,7 @@ namespace Engine::Rhi
         bool          bColor = true; // false: depth only
         DepthTest     eTest = DepthTest::LessEqual;
         std::optional<Format> oColor2; // of the second target, when there is one
+        bool          bBlend = false; // over what is there by the alpha, which is then stored as it is
     };
     class Pipeline
     {
@@ -271,6 +272,9 @@ namespace Engine::Rhi
             wgpu::ColorTargetState atColor[2];
             atColor[0].format = Native(tDesc.eColor);
             atColor[1].format = Native(tDesc.oColor2.value_or(tDesc.eColor));
+            wgpu::BlendState tBlend;
+            tBlend.color = { wgpu::BlendOperation::Add, wgpu::BlendFactor::SrcAlpha, wgpu::BlendFactor::OneMinusSrcAlpha };
+            atColor[0].blend = tDesc.bBlend ? &tBlend : nullptr;
             wgpu::FragmentState tFragment;
             tFragment.module = tDesc.pPS ? tDesc.pPS->m_tModule : nullptr;
             tFragment.targetCount = !tDesc.bColor ? 0 : tDesc.oColor2 ? 2 : 1;
@@ -291,7 +295,7 @@ namespace Engine::Rhi
         static wgpu::TextureFormat Native(Format eFormat)
         {
             static constexpr wgpu::TextureFormat kFormats[] = { wgpu::TextureFormat::RGBA8Unorm, wgpu::TextureFormat::RGBA16Float, wgpu::TextureFormat::RGBA32Float,
-                                                                wgpu::TextureFormat::Depth24PlusStencil8, wgpu::TextureFormat::Depth32Float, wgpu::TextureFormat::R32Float };
+                                                                wgpu::TextureFormat::Depth24PlusStencil8, wgpu::TextureFormat::Depth32Float, wgpu::TextureFormat::R32Float, wgpu::TextureFormat::R8Unorm };
             return kFormats[static_cast<size_t>(eFormat)];
         }
 
@@ -424,10 +428,10 @@ namespace Engine::Rhi
         }
         void SetIndexBuffer(const Buffer& tBuffer) { m_tPass.SetIndexBuffer(tBuffer.m_tBuffer, wgpu::IndexFormat::Uint32); }
 
-        void DrawIndexed(std::uint32_t uCount, std::uint32_t uFirst)
+        void DrawIndexed(std::uint32_t uCount, std::uint32_t uFirst, std::uint32_t uInstances = 1)
         {
             BindGroup();
-            m_tPass.DrawIndexed(uCount, 1, uFirst);
+            m_tPass.DrawIndexed(uCount, uInstances, uFirst);
         }
         void Draw(std::uint32_t uVertices, std::uint32_t uInstances)
         {

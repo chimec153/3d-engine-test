@@ -160,6 +160,7 @@ namespace Engine::Rhi::D3D12
             { DXGI_FORMAT_R24G8_TYPELESS, DXGI_FORMAT_R24_UNORM_X8_TYPELESS, DXGI_FORMAT_D24_UNORM_S8_UINT },
             { DXGI_FORMAT_R32_TYPELESS, DXGI_FORMAT_R32_FLOAT, DXGI_FORMAT_D32_FLOAT },
             { DXGI_FORMAT_R32_FLOAT, DXGI_FORMAT_R32_FLOAT, DXGI_FORMAT_R32_FLOAT },
+            { DXGI_FORMAT_R8_UNORM, DXGI_FORMAT_R8_UNORM, DXGI_FORMAT_R8_UNORM },
         };
         return kFormats[static_cast<size_t>(eFormat)];
     }
@@ -365,6 +366,13 @@ namespace Engine::Rhi::D3D12
                 t.PS = { apShaders[1]->vecCode.data(), apShaders[1]->vecCode.size() };
             for (D3D12_RENDER_TARGET_BLEND_DESC& b : t.BlendState.RenderTarget)
                 b = { FALSE, FALSE, D3D12_BLEND_ONE, D3D12_BLEND_ZERO, D3D12_BLEND_OP_ADD, D3D12_BLEND_ONE, D3D12_BLEND_ZERO, D3D12_BLEND_OP_ADD, D3D12_LOGIC_OP_NOOP, D3D12_COLOR_WRITE_ENABLE_ALL };
+            if (tDesc.bBlend)
+            {
+                D3D12_RENDER_TARGET_BLEND_DESC& b = t.BlendState.RenderTarget[0];
+                b.BlendEnable = TRUE;
+                b.SrcBlend = D3D12_BLEND_SRC_ALPHA;
+                b.DestBlend = D3D12_BLEND_INV_SRC_ALPHA;
+            }
             t.SampleMask = 0xFFFFFFFFu;
             t.RasterizerState.FillMode = D3D12_FILL_MODE_SOLID;
             t.RasterizerState.CullMode = D3D12_CULL_MODE_NONE;
@@ -833,12 +841,6 @@ namespace Engine::Rhi::D3D12
             const D3D12_INDEX_BUFFER_VIEW t = { p->pResource->GetGPUVirtualAddress(), p->uBytes, DXGI_FORMAT_R32_UINT };
             m_p->pList->IASetIndexBuffer(&t);
         }
-        void DrawIndexed(std::uint32_t uCount, std::uint32_t uFirst) override
-        {
-            assert(m_bIndices);
-            if (m_bIndices && Bind())
-                m_p->pList->DrawIndexedInstanced(uCount, 1, uFirst, 0, 0);
-        }
         void Draw(std::uint32_t uVertices, std::uint32_t uInstances) override
         {
             if (Bind())
@@ -887,6 +889,13 @@ namespace Engine::Rhi::D3D12
         }
 
     private:
+        void DrawIndexedInstanced(std::uint32_t uCount, std::uint32_t uFirst, std::uint32_t uInstances) override
+        {
+            assert(m_bIndices);
+            if (m_bIndices && Bind())
+                m_p->pList->DrawIndexedInstanced(uCount, uInstances, uFirst, 0, 0);
+        }
+
         struct Copied
         {
             ID3D12Resource*           pResource = nullptr; // null: no memory

@@ -50,6 +50,7 @@ namespace Engine::Rhi::D3D11
         ComPtr<ID3D11PixelShader>       pPS;
         ComPtr<ID3D11DepthStencilState> pDepth;
         ComPtr<ID3D11RasterizerState>   pRaster;
+        ComPtr<ID3D11BlendState>        pBlend; // null: no blending
     };
 
     // Something made outside this layer. Null gives an empty handle.
@@ -123,6 +124,7 @@ namespace Engine::Rhi::D3D11
                 { DXGI_FORMAT_R24G8_TYPELESS, DXGI_FORMAT_R24_UNORM_X8_TYPELESS, DXGI_FORMAT_D24_UNORM_S8_UINT },
                 { DXGI_FORMAT_R32_TYPELESS, DXGI_FORMAT_R32_FLOAT, DXGI_FORMAT_D32_FLOAT },
                 { DXGI_FORMAT_R32_FLOAT, DXGI_FORMAT_R32_FLOAT, DXGI_FORMAT_UNKNOWN },
+                { DXGI_FORMAT_R8_UNORM, DXGI_FORMAT_R8_UNORM, DXGI_FORMAT_UNKNOWN },
             };
             const Formats&               f = kFormats[static_cast<size_t>(tDesc.eFormat)];
             const bool                   bDepth = IsDepth(tDesc.eFormat);
@@ -188,6 +190,12 @@ namespace Engine::Rhi::D3D11
             pOut->pVS = tDesc.pVS && *tDesc.pVS ? tDesc.pVS->As<ShaderObject>()->pVS : nullptr;
             pOut->pPS = tDesc.pPS && *tDesc.pPS ? tDesc.pPS->As<ShaderObject>()->pPS : nullptr;
             if (!pOut->pVS || (!pOut->pPS && tDesc.bColor) || FAILED(m_pDevice->CreateDepthStencilState(&tDepth, &pOut->pDepth)) || FAILED(m_pDevice->CreateRasterizerState(&tRaster, &pOut->pRaster)))
+                return {};
+            CD3D11_BLEND_DESC tBlend(D3D11_DEFAULT);
+            tBlend.RenderTarget[0].BlendEnable = TRUE;
+            tBlend.RenderTarget[0].SrcBlend = D3D11_BLEND_SRC_ALPHA;
+            tBlend.RenderTarget[0].DestBlend = D3D11_BLEND_INV_SRC_ALPHA;
+            if (tDesc.bBlend && FAILED(m_pDevice->CreateBlendState(&tBlend, &pOut->pBlend)))
                 return {};
             return Pipeline(std::move(pOut));
         }
@@ -279,7 +287,7 @@ namespace Engine::Rhi::D3D11
             m_pContext->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
             m_pContext->VSSetShader(p->pVS.Get(), nullptr, 0);
             m_pContext->PSSetShader(p->pPS.Get(), nullptr, 0);
-            m_pContext->OMSetBlendState(nullptr, nullptr, 0xFFFFFFFFu);
+            m_pContext->OMSetBlendState(p->pBlend.Get(), nullptr, 0xFFFFFFFFu);
             m_pContext->OMSetDepthStencilState(p->pDepth.Get(), 0);
             m_pContext->RSSetState(p->pRaster.Get());
         }
@@ -328,7 +336,6 @@ namespace Engine::Rhi::D3D11
             SaveState();
             m_pContext->IASetIndexBuffer(Native(tBuffer), DXGI_FORMAT_R32_UINT, 0);
         }
-        void DrawIndexed(std::uint32_t uCount, std::uint32_t uFirst) override { m_pContext->DrawIndexed(uCount, uFirst, 0); }
         void Draw(std::uint32_t uVertices, std::uint32_t uInstances) override { m_pContext->DrawInstanced(uVertices, uInstances, 0, 0); }
 
         void EndPass() override
@@ -414,6 +421,8 @@ namespace Engine::Rhi::D3D11
         }
 
     private:
+        void DrawIndexedInstanced(std::uint32_t uCount, std::uint32_t uFirst, std::uint32_t uInstances) override { m_pContext->DrawIndexedInstanced(uCount, uInstances, uFirst, 0, 0); }
+
         struct Targets
         {
             ComPtr<ID3D11RenderTargetView> apColor[D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT];
