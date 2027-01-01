@@ -297,6 +297,13 @@ namespace Engine::Rhi
         }
 
         // Until SetPipeline a pass changes only the targets and the viewport, so an old renderer can draw inside it.
+        // All of it, outside a pass. The same size and format.
+        void Copy(const Texture& tFrom, const Texture& tTo)
+        {
+            assert(!m_bPass);
+            m_pContext->CopyResource(Resource(tTo).Get(), Resource(tFrom).Get());
+        }
+
         void BeginPass(const PassDesc& tDesc)
         {
             assert(!m_bPass);
@@ -438,14 +445,8 @@ namespace Engine::Rhi
         void Read(const Texture& tTexture, const std::function<void(std::vector<std::uint8_t>)>& fnDone)
         {
             assert(!m_bPass);
-            ComPtr<ID3D11Resource>  pResource;
+            ComPtr<ID3D11Resource>  pResource = Resource(tTexture);
             ComPtr<ID3D11Texture2D> pTexture, pStage;
-            if (tTexture.m_pRtv)
-                tTexture.m_pRtv->GetResource(&pResource);
-            else if (tTexture.m_pDsv)
-                tTexture.m_pDsv->GetResource(&pResource);
-            else if (tTexture.m_pSrv)
-                tTexture.m_pSrv->GetResource(&pResource);
             D3D11_TEXTURE2D_DESC     t = {};
             D3D11_MAPPED_SUBRESOURCE m = {};
             if (pResource && SUCCEEDED(pResource.As(&pTexture)))
@@ -493,6 +494,17 @@ namespace Engine::Rhi
         template <typename T>
         using OldSlots = std::map<std::uint32_t, std::pair<ComPtr<T>, ComPtr<T>>>; // what the vertex and the pixel stage had
 
+        static ComPtr<ID3D11Resource> Resource(const Texture& tTexture)
+        {
+            ComPtr<ID3D11Resource> pOut;
+            if (tTexture.m_pRtv)
+                tTexture.m_pRtv->GetResource(&pOut);
+            else if (tTexture.m_pDsv)
+                tTexture.m_pDsv->GetResource(&pOut);
+            else if (tTexture.m_pSrv)
+                tTexture.m_pSrv->GetResource(&pOut);
+            return pOut;
+        }
         void SaveState()
         {
             assert(m_bPass);

@@ -360,6 +360,17 @@ namespace Engine::Rhi
             m_tDevice.m_tDevice.GetQueue().WriteBuffer(tBuffer.m_tBuffer, 0, pData, uBytes);
         }
 
+        // All of it, outside a pass. The same size and format.
+        void Copy(const Texture& tFrom, const Texture& tTo)
+        {
+            assert(!m_tPass);
+            wgpu::TexelCopyTextureInfo tSource, tTarget;
+            tSource.texture = tFrom.m_tTexture;
+            tTarget.texture = tTo.m_tTexture;
+            const wgpu::Extent3D tSize = { tFrom.m_tTexture.GetWidth(), tFrom.m_tTexture.GetHeight(), 1 };
+            Encoder().CopyTextureToTexture(&tSource, &tTarget, &tSize);
+        }
+
         void BeginPass(const PassDesc& tDesc)
         {
             assert(!m_tPass);
